@@ -23,6 +23,7 @@ export interface SpaceFileUploadParams {
   fileSize: number
   parentId: string
   fileHash?: string
+  sourceVersion?: string
   taskId?: string
   skipChunks?: number[]
   onProgress?: SpaceUploadProgressHandler
@@ -33,12 +34,18 @@ export interface SpaceUploadCheckOutcome {
   uploaded: boolean
   skipChunks: number[]
   fileHash: string
+  sourceVersion?: string
 }
 
 const clampProgress = (value: number) => Math.min(100, Math.max(0, Math.round(value)))
 
-export const computeSpaceFileHash = (filePath: string) =>
-  invoke<string>('compute_space_file_hash', { param: { filePath } })
+export const computeSpaceFileIdentity = (filePath: string, taskId?: string, fileSize?: number) =>
+  invoke<{ fileHash: string; sourceVersion: string }>('compute_space_file_hash', {
+    param: { filePath, taskId, fileSize }
+  })
+
+export const computeSpaceFileHash = (filePath: string, taskId?: string, fileSize?: number) =>
+  computeSpaceFileIdentity(filePath, taskId, fileSize).then((identity) => identity.fileHash)
 
 export const cancelSpaceFileUpload = (taskId: string) => invoke<boolean>('cancel_space_file_upload', { taskId })
 
@@ -49,6 +56,7 @@ export const isUploadCancelledError = (err: unknown) => {
 
 export const checkSpaceFileUpload = (params: {
   fileHash: string
+  sourceVersion?: string
   fileSize: number
   fileName: string
   parentId: string
@@ -75,7 +83,8 @@ export const checkSpaceFileUpload = (params: {
         return {
           uploaded: Boolean(res.data.uploaded),
           skipChunks,
-          fileHash: params.fileHash
+          fileHash: params.fileHash,
+          sourceVersion: params.sourceVersion
         }
       }
       throw new Error(res.msg || 'CHECK_FAILED')
@@ -109,6 +118,7 @@ export const uploadSpaceFileChunks = (params: SpaceFileUploadParams) => {
     chunkSize: DEFAULT_FILE_CHUNK_SIZE,
     taskId,
     fileHash: params.fileHash,
+    sourceVersion: params.sourceVersion,
     skipChunks: params.skipChunks && params.skipChunks.length > 0 ? params.skipChunks : undefined,
     parentId: params.parentId,
     successCode: CLOUD_DRIVE_SUCCESS_CODE
@@ -140,12 +150,15 @@ export interface SpaceFileUploadWithCheckParams extends SpaceFileUploadParams {
 
 /** 兼容旧调用：先检查再分片 */
 export const uploadSpaceFileWithCheck = (params: SpaceFileUploadWithCheckParams) => {
-  return checkSpaceFileUpload({
-    fileHash: params.fileHash,
-    fileSize: params.fileSize,
-    fileName: params.fileName,
-    parentId: params.parentId
-  })
+  return computeSpaceFileIdentity(params.filePath, params.taskId, params.fileSize)
+    .then((identity) =>
+      checkSpaceFileUpload({
+        ...identity,
+        fileSize: params.fileSize,
+        fileName: params.fileName,
+        parentId: params.parentId
+      })
+    )
     .then((outcome) => {
       if (outcome.uploaded) {
         params.onProgress?.(100)
@@ -155,6 +168,7 @@ export const uploadSpaceFileWithCheck = (params: SpaceFileUploadWithCheckParams)
       return uploadSpaceFileChunks({
         ...params,
         fileHash: outcome.fileHash,
+        sourceVersion: outcome.sourceVersion,
         skipChunks: outcome.skipChunks
       })
     })

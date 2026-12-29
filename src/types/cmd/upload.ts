@@ -17,6 +17,7 @@ export interface SpaceUploadFileParam {
   chunkSize?: number
   taskId: string
   fileHash?: string
+  sourceVersion?: string
   skipChunks?: number[]
   parentId: string
   successCode?: number
@@ -24,6 +25,8 @@ export interface SpaceUploadFileParam {
 
 export interface ComputeSpaceFileHashParam {
   filePath: string
+  taskId?: string
+  fileSize?: number
 }
 
 export interface UploadFileProgressPayload {

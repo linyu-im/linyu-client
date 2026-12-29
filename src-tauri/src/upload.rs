@@ -11,7 +11,7 @@ use tokio::io::{AsyncReadExt, AsyncSeekExt};
 const HASH_WEIGHT: f64 = 5.0;
 const UPLOAD_WEIGHT: f64 = 94.0;
 const DEFAULT_CHUNK_SIZE: usize = 5 * 1024 * 1024;
-const SAMPLE_SIZE: usize = 1024 * 1024;
+const HASH_BUFFER_SIZE: usize = 1024 * 1024;
 
 // 与 @tauri-apps/plugin-http 的 User-Agent 保持一致，
 const DESKTOP_USER_AGENT: &str = "tauri-plugin-http/2.5.7";
@@ -110,6 +110,8 @@ pub struct SpaceUploadFileParam {
     task_id: String,
     #[serde(rename = "fileHash")]
     file_hash: Option<String>,
+    #[serde(rename = "sourceVersion")]
+    source_version: Option<String>,
     #[serde(rename = "skipChunks")]
     skip_chunks: Option<Vec<usize>>,
     #[serde(rename = "parentId")]
@@ -122,44 +124,73 @@ pub struct SpaceUploadFileParam {
 pub struct ComputeSpaceFileHashParam {
     #[serde(rename = "filePath")]
     file_path: String,
+    #[serde(rename = "taskId")]
+    task_id: Option<String>,
+    #[serde(rename = "fileSize")]
+    file_size: Option<u64>,
 }
 
-async fn compute_file_hash_from_path(file_path: &str) -> Result<String, String> {
-    let file_size = tokio::fs::metadata(file_path)
+#[derive(Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileIdentity {
+    file_hash: String,
+    source_version: String,
+}
+
+async fn source_version(file: &tokio::fs::File) -> Result<(u64, String), String> {
+    let metadata = file.metadata().await.map_err(|e| format!("read file metadata failed: {e}"))?;
+    let modified = metadata
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|t| t.as_nanos().to_string())
+        .unwrap_or_default();
+    Ok((metadata.len(), format!("{}:{modified}", metadata.len())))
+}
+
+// 远端查询和实际上传分两次调用，重新打开时也要核对计算摘要时的版本。
+async fn open_upload_source(
+    path: &str,
+    expected: &str,
+) -> Result<(tokio::fs::File, u64), String> {
+    let file = tokio::fs::File::open(path)
         .await
-        .map_err(|e| format!("read file metadata failed: {e}"))?
-        .len() as usize;
-
-    if file_size <= SAMPLE_SIZE * 3 {
-        let data =
-            tokio::fs::read(file_path).await.map_err(|e| format!("read file failed: {e}"))?;
-        let mut hasher = Sha256::new();
-        hasher.update(&data);
-        return Ok(format!("{:x}", hasher.finalize()));
+        .map_err(|e| format!("open file for upload failed: {e}"))?;
+    let (size, version) = source_version(&file).await?;
+    if version != expected {
+        return Err("file changed before upload".into());
     }
+    Ok((file, size))
+}
 
+async fn hash_file(
+    file_path: &str,
+    expected_size: Option<u64>,
+    cancelled: Option<&AtomicBool>,
+) -> Result<FileIdentity, String> {
     let mut file =
         tokio::fs::File::open(file_path).await.map_err(|e| format!("open file failed: {e}"))?;
-    let mut buf = vec![0u8; SAMPLE_SIZE];
+    let version = source_version(&file).await?;
+    if expected_size.is_some_and(|size| size != version.0) {
+        return Err("file changed before upload".into());
+    }
+
+    let mut buf = vec![0u8; HASH_BUFFER_SIZE];
     let mut hasher = Sha256::new();
-
-    file.read_exact(&mut buf).await.map_err(|e| e.to_string())?;
-    hasher.update(&buf);
-
-    file.seek(std::io::SeekFrom::Start(((file_size - SAMPLE_SIZE) / 2) as u64))
-        .await
-        .map_err(|e| e.to_string())?;
-    file.read_exact(&mut buf).await.map_err(|e| e.to_string())?;
-    hasher.update(&buf);
-
-    file.seek(std::io::SeekFrom::Start((file_size - SAMPLE_SIZE) as u64))
-        .await
-        .map_err(|e| e.to_string())?;
-    file.read_exact(&mut buf).await.map_err(|e| e.to_string())?;
-    hasher.update(&buf);
-
-    hasher.update(file_size.to_le_bytes());
-    Ok(format!("{:x}", hasher.finalize()))
+    loop {
+        if cancelled.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
+            return Err(UPLOAD_CANCELLED.to_string());
+        }
+        let n = file.read(&mut buf).await.map_err(|e| e.to_string())?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+    }
+    if source_version(&file).await? != version {
+        return Err("file changed while hashing".into());
+    }
+    Ok(FileIdentity { file_hash: format!("{:x}", hasher.finalize()), source_version: version.1 })
 }
 
 fn emit_progress<R: Runtime>(
@@ -208,7 +239,7 @@ async fn upload_chunks_and_merge<R: Runtime>(
     merge_url_path: &str,
     chunk_size: usize,
     success_code: i64,
-    file_hash: String,
+    identity: FileIdentity,
     skip_chunks: &[usize],
     merge_extra: Option<serde_json::Value>,
     task_id: Option<&str>,
@@ -220,10 +251,9 @@ async fn upload_chunks_and_merge<R: Runtime>(
         return Err(UPLOAD_CANCELLED.to_string());
     }
 
-    let file_size = tokio::fs::metadata(file_path)
-        .await
-        .map_err(|e| format!("read file metadata failed: {e}"))?
-        .len() as usize;
+    let FileIdentity { file_hash, source_version: version } = identity;
+    let (mut file, size) = open_upload_source(file_path, &version).await?;
+    let file_size = size as usize;
 
     emit_progress(app, progress_event, HASH_WEIGHT, &file_hash, task_id);
 
@@ -237,11 +267,6 @@ async fn upload_chunks_and_merge<R: Runtime>(
         .unwrap_or_else(|_| reqwest::Client::new());
     let skip_set: std::collections::HashSet<usize> = skip_chunks.iter().copied().collect();
     let chunk_url = format!("{base_url}{chunk_url_path}");
-
-    // 复用同一个文件句柄，避免每个分片重新 open
-    let mut file = tokio::fs::File::open(file_path)
-        .await
-        .map_err(|e| format!("open file for upload failed: {e}"))?;
 
     // 进度事件节流，避免频繁 IPC 打满前端主线程
     let mut last_emit_at = std::time::Instant::now()
@@ -268,6 +293,9 @@ async fn upload_chunks_and_merge<R: Runtime>(
         let start = i * chunk_size;
         let end = (start + chunk_size).min(file_size);
         let chunk_data = read_chunk_from(&mut file, start, end, i).await?;
+        if source_version(&file).await?.1 != version {
+            return Err("file changed during upload".into());
+        }
 
         if is_cancelled() {
             return Err(UPLOAD_CANCELLED.to_string());
@@ -281,6 +309,7 @@ async fn upload_chunks_and_merge<R: Runtime>(
         let form = multipart::Form::new()
             .text("fileHash", file_hash.clone())
             .text("chunkIndex", i.to_string())
+            .text("fileName", file_name.to_owned())
             .part("file", part);
 
         let response = client
@@ -381,7 +410,7 @@ pub async fn upload_file_chunks<R: Runtime>(
     app: AppHandle<R>,
     param: MessageUploadFileParam,
 ) -> Result<String, String> {
-    let file_hash = compute_file_hash_from_path(&param.file_path).await?;
+    let identity = hash_file(&param.file_path, None, None).await?;
     let result = upload_chunks_and_merge(
         &app,
         MESSAGE_PROGRESS_EVENT,
@@ -394,7 +423,7 @@ pub async fn upload_file_chunks<R: Runtime>(
         MESSAGE_MERGE_URL,
         param.chunk_size.unwrap_or(DEFAULT_CHUNK_SIZE),
         0,
-        file_hash,
+        identity,
         &[],
         None,
         None,
@@ -424,9 +453,21 @@ pub async fn upload_space_file_chunks<R: Runtime>(
     let state = space_upload_task_state();
     let cancel_flag = state.register(&param.task_id);
 
-    let file_hash = match &param.file_hash {
-        Some(hash) if !hash.is_empty() => hash.clone(),
-        _ => compute_file_hash_from_path(&param.file_path).await?,
+    let mut skip_chunks = param.skip_chunks.as_deref().unwrap_or(&[]);
+    let identity = match (param.file_hash, param.source_version) {
+        (Some(file_hash), Some(source_version)) if !file_hash.is_empty() => {
+            FileIdentity { file_hash, source_version }
+        },
+        _ => match hash_file(&param.file_path, None, Some(&cancel_flag)).await {
+            Ok(identity) => {
+                skip_chunks = &[];
+                identity
+            },
+            Err(error) => {
+                state.unregister(&param.task_id);
+                return Err(error);
+            },
+        },
     };
 
     let merge_extra = json!({ "parentId": param.parent_id });
@@ -442,8 +483,8 @@ pub async fn upload_space_file_chunks<R: Runtime>(
         SPACE_MERGE_URL,
         param.chunk_size.unwrap_or(DEFAULT_CHUNK_SIZE),
         param.success_code.unwrap_or(0),
-        file_hash,
-        param.skip_chunks.as_deref().unwrap_or(&[]),
+        identity,
+        skip_chunks,
         Some(merge_extra),
         Some(param.task_id.as_str()),
         Some(&cancel_flag),
@@ -455,11 +496,63 @@ pub async fn upload_space_file_chunks<R: Runtime>(
 }
 
 #[tauri::command]
-pub async fn compute_space_file_hash(param: ComputeSpaceFileHashParam) -> Result<String, String> {
-    compute_file_hash_from_path(&param.file_path).await
+pub async fn compute_space_file_hash(
+    param: ComputeSpaceFileHashParam
+) -> Result<FileIdentity, String> {
+    let state = space_upload_task_state();
+    let flag = param.task_id.as_deref().map(|id| state.register(id));
+    let result = hash_file(&param.file_path, param.file_size, flag.as_deref()).await;
+    if let Some(id) = param.task_id {
+        state.unregister(&id);
+    }
+    result
 }
 
 #[tauri::command]
 pub fn cancel_space_file_upload(task_id: String) -> Result<bool, String> {
     Ok(space_upload_task_state().request_cancel(&task_id))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn changes_during_the_remote_check_stop_upload_before_the_first_chunk() {
+        let path = std::env::temp_dir().join(format!("linyu-upload-{}", uuid::Uuid::new_v4()));
+        tokio::fs::write(&path, b"old").await.unwrap();
+        let name = path.to_str().unwrap();
+        let identity = hash_file(name, None, None).await.unwrap();
+        tokio::fs::write(&path, b"new").await.unwrap();
+        let file = std::fs::File::options().write(true).open(&path).unwrap();
+        file.set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_600_000_000))
+            .unwrap();
+        drop(file);
+        let upload = open_upload_source(name, &identity.source_version).await;
+        tokio::fs::remove_file(&path).await.unwrap();
+        assert!(upload.is_err());
+    }
+
+    #[tokio::test]
+    async fn cancelled_or_resized_upload_cannot_reuse_a_stale_file() {
+        let path = std::env::temp_dir().join(format!("linyu-upload-{}", uuid::Uuid::new_v4()));
+        tokio::fs::write(&path, b"new").await.unwrap();
+        let name = path.to_str().unwrap();
+        let flag = AtomicBool::new(true);
+        let cancelled = hash_file(name, None, Some(&flag)).await;
+        let resized = hash_file(name, Some(2), None).await;
+        tokio::fs::remove_file(&path).await.unwrap();
+        assert_eq!(cancelled.unwrap_err(), UPLOAD_CANCELLED);
+        assert!(resized.is_err());
+    }
+
+    #[tokio::test]
+    async fn file_identity_uses_the_entire_stream_including_the_last_partial_buffer() {
+        let path = std::env::temp_dir().join(format!("linyu-upload-{}", uuid::Uuid::new_v4()));
+        let bytes = vec![42u8; 5 * 1024 * 1024 + 17];
+        tokio::fs::write(&path, &bytes).await.unwrap();
+        let actual = hash_file(path.to_str().unwrap(), None, None).await;
+        tokio::fs::remove_file(&path).await.unwrap();
+        assert_eq!(actual.unwrap().file_hash, format!("{:x}", Sha256::digest(&bytes)));
+    }
 }

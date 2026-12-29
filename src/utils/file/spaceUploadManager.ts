@@ -19,7 +19,7 @@ import { normalizeFileSize, statFileSize } from '@/utils/file/filePick'
 import {
   cancelSpaceFileUpload,
   checkSpaceFileUpload,
-  computeSpaceFileHash,
+  computeSpaceFileIdentity,
   isUploadCancelledError,
   uploadSpaceFileChunks
 } from '@/utils/file/spaceFileUpload'
@@ -236,16 +236,13 @@ const runTask = (taskId: string) => {
           fileSize,
           errorMsg: '',
           speedBps: 0
-        }).then(() => {
-          const latest = store.tasks.find((item) => item.id === taskId)
-          if (latest?.fileHash) return latest.fileHash
-          return computeSpaceFileHash(task.filePath)
-        })
+        }).then(() => computeSpaceFileIdentity(task.filePath, taskId, fileSize))
       })
     })
-    .then((fileHash) => {
-      if (fileHash === null) return null
+    .then((identity) => {
+      if (identity === null) return null
       if (abortIfRequested()) return null
+      const { fileHash } = identity
 
       const latest = store.tasks.find((item) => item.id === taskId) || task
       const fileSize = normalizeFileSize(latest.fileSize)
@@ -255,12 +252,13 @@ const runTask = (taskId: string) => {
 
       return patchAndPersist(taskId, {
         status: 'checking',
+        ...(latest.fileHash !== fileHash ? { progress: 0 } : {}),
         fileHash,
         fileSize,
         errorMsg: ''
       }).then(() =>
         checkSpaceFileUpload({
-          fileHash,
+          ...identity,
           fileSize,
           fileName: latest.fileName,
           parentId: latest.parentId
@@ -305,6 +303,7 @@ const runTask = (taskId: string) => {
           fileSize,
           parentId: latest.parentId,
           fileHash: outcome.fileHash,
+          sourceVersion: outcome.sourceVersion,
           taskId,
           skipChunks: outcome.skipChunks,
           onProgress: (progress) => {
