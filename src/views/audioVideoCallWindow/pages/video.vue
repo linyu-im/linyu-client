@@ -168,564 +168,562 @@
 </template>
 
 <script setup lang="ts">
-  import type { UnlistenFn } from '@tauri-apps/api/event'
-  import { emit, listen } from '@tauri-apps/api/event'
-  import { useRoute } from 'vue-router'
-  import { useI18n } from 'vue-i18n'
-  import { avCallApi } from '@/api'
-  import Avatar from '@/components/Avatar.vue'
-  import Name from '@/components/Name.vue'
-  import SvgIconButton from '@/components/SvgIconButton.vue'
-  import { LIVEKIT_LOCAL_IDENTITY, useLivekitRoom } from '@/composables/useLivekitRoom'
-  import { CALL_JOIN_EVENT, CALL_REMOTE_HANGUP_EVENT, CALL_ROOM_CHANGE_EVENT } from '@/constants/event'
-  import { livekitErrorI18nKey, type CallRemoteHangupPayload, type CallWindowJoinPayload } from '@/services/livekitCall'
-  import { useAvCallStore } from '@/stores/app/avCall'
-  import { useUserStore } from '@/stores/user/user'
-  import type { AvCallType } from '@/types/api/avCall'
-  import type { CallRecordCallStatus } from '@/types/api/message'
-  import { resolveChatSessionIdByPeer, sendCallRecordMsg } from '@/utils/message/callRecord'
-  import { closeCurrentWindow, minimizeCurrentWindow, restoreOrMaximizeCurrentWindow } from '@/utils/desktop/window'
-  import { useAppSettingsStore } from '@/stores/app/appSettings'
-  import { startLoopSound, stopLoopSound } from '@/utils/common/sound'
+import type { UnlistenFn } from '@tauri-apps/api/event'
+import { emit, listen } from '@tauri-apps/api/event'
+import { useRoute } from 'vue-router'
+import { useI18n } from 'vue-i18n'
+import { avCallApi } from '@/api'
+import Avatar from '@/components/Avatar.vue'
+import Name from '@/components/Name.vue'
+import SvgIconButton from '@/components/SvgIconButton.vue'
+import { LIVEKIT_LOCAL_IDENTITY, useLivekitRoom } from '@/composables/useLivekitRoom'
+import { CALL_JOIN_EVENT, CALL_REMOTE_HANGUP_EVENT, CALL_ROOM_CHANGE_EVENT } from '@/constants/event'
+import { livekitErrorI18nKey, type CallRemoteHangupPayload, type CallWindowJoinPayload } from '@/services/livekitCall'
+import { useAvCallStore } from '@/stores/app/avCall'
+import { useUserStore } from '@/stores/user/user'
+import type { AvCallType } from '@/types/api/avCall'
+import type { CallRecordCallStatus } from '@/types/api/message'
+import { resolveChatSessionIdByPeer, sendCallRecordMsg } from '@/utils/message/callRecord'
+import { closeCurrentWindow, minimizeCurrentWindow, restoreOrMaximizeCurrentWindow } from '@/utils/desktop/window'
+import { useAppSettingsStore } from '@/stores/app/appSettings'
+import { startLoopSound, stopLoopSound } from '@/utils/common/sound'
 
-  const RECONNECT_HOLD_MS = 5000
-  const END_CLOSE_DELAY_MS = 2000
-  const NO_ANSWER_MS = 60_000
+const RECONNECT_HOLD_MS = 5000
+const END_CLOSE_DELAY_MS = 2000
+const NO_ANSWER_MS = 60_000
 
-  interface CallParticipantView {
-    identity: string
-    displayName: string
-    avatarId: string
-    hasVideo: boolean
-    isLocal: boolean
-    waiting?: boolean
-    reconnecting?: boolean
+interface CallParticipantView {
+  identity: string
+  displayName: string
+  avatarId: string
+  hasVideo: boolean
+  isLocal: boolean
+  waiting?: boolean
+  reconnecting?: boolean
+}
+
+interface ReconnectingParticipant {
+  identity: string
+  displayName: string
+}
+
+const parseInviteUserIds = (raw: unknown): string[] => {
+  if (Array.isArray(raw)) {
+    return raw.map((id) => String(id).trim()).filter(Boolean)
   }
-
-  interface ReconnectingParticipant {
-    identity: string
-    displayName: string
+  if (typeof raw === 'string' && raw.trim()) {
+    return raw
+      .split(',')
+      .map((id) => id.trim())
+      .filter(Boolean)
   }
+  return []
+}
 
-  const parseInviteUserIds = (raw: unknown): string[] => {
-    if (Array.isArray(raw)) {
-      return raw.map((id) => String(id).trim()).filter(Boolean)
-    }
-    if (typeof raw === 'string' && raw.trim()) {
-      return raw
-        .split(',')
-        .map((id) => id.trim())
-        .filter(Boolean)
-    }
-    return []
+const { t } = useI18n()
+const route = useRoute()
+const avCallStore = useAvCallStore()
+const appSettings = useAppSettingsStore()
+const userStore = useUserStore()
+
+const sessionId = ref('')
+const peerId = ref('')
+const displayName = ref('')
+const chatSessionId = ref('')
+const recordCallType = ref<AvCallType>(route.query.callType === 'audio' ? 'audio' : 'video')
+const inviteUserIds = ref<string[]>([])
+const sceneType = ref<'user' | 'group'>(route.query.scene === 'group' ? 'group' : 'user')
+const isMaximized = ref(false)
+const callSeconds = ref(0)
+const waitingDots = ref(0)
+const focusIdentity = ref(LIVEKIT_LOCAL_IDENTITY)
+const mainVideoEl = ref<HTMLVideoElement | null>(null)
+const remoteAudioContainer = ref<HTMLElement | null>(null)
+const tileVideoEls = new Map<string, HTMLVideoElement>()
+const hadRemotePeer = ref(false)
+
+let timer: ReturnType<typeof setInterval> | undefined
+let waitingAnimTimer: ReturnType<typeof setInterval> | undefined
+let unansweredTimer: ReturnType<typeof setTimeout> | undefined
+let unlistenJoin: UnlistenFn | undefined
+let unlistenRemoteHangup: UnlistenFn | undefined
+let hangingUp = false
+let prevRemoteIds = new Set<string>()
+const remoteNameCache = new Map<string, string>()
+const reconnectTimers = new Map<string, ReturnType<typeof setTimeout>>()
+const reconnectingParticipants = ref<ReconnectingParticipant[]>([])
+const callEnding = ref(false)
+const endingTipKey = ref('audioVideoCall.callEnded')
+
+const selfUserId = computed(() => userStore.authInfo.userId || '')
+// 仅视频通话显示摄像头；群语音进 video 窗仍隐藏
+const showCameraControl = computed(() => recordCallType.value === 'video')
+/** 群聊用 Name 组件按 userId + groupId 解析群名片/备注 */
+const resolveParticipantName = computed(() => sceneType.value === 'group')
+const reconnectingIdSet = computed(() => new Set(reconnectingParticipants.value.map((item) => item.identity)))
+
+const {
+  micOn,
+  cameraOn,
+  remoteParticipants,
+  mediaRevision,
+  connect,
+  disconnect,
+  toggleMic,
+  toggleCamera,
+  attachVideoTo
+} = useLivekitRoom({
+  video: true,
+  // audio 通话（含群语音开 video 窗）默认不开摄像头
+  initialCameraOn: route.query.callType !== 'audio',
+  remoteAudioContainer,
+  onConnected: () => {
+    avCallStore.setStatus('calling')
+  },
+  onError: (error) => {
+    window.$message?.error(t(livekitErrorI18nKey(error)))
   }
+})
 
-  const { t } = useI18n()
-  const route = useRoute()
-  const avCallStore = useAvCallStore()
-  const appSettings = useAppSettingsStore()
-  const userStore = useUserStore()
+const notifyChatRoomChange = () => {
+  const id = chatSessionId.value.trim()
+  if (!id) return
+  avCallStore.notifyRoomChange(id)
+  void emit(CALL_ROOM_CHANGE_EVENT, { sessionId: id }).catch(() => undefined)
+}
+const localParticipant = computed<CallParticipantView>(() => ({
+  identity: LIVEKIT_LOCAL_IDENTITY,
+  displayName: t('audioVideoCall.meLabel'),
+  avatarId: selfUserId.value,
+  hasVideo: cameraOn.value,
+  isLocal: true
+}))
 
-  const sessionId = ref('')
-  const peerId = ref('')
-  const displayName = ref('')
-  const chatSessionId = ref('')
-  const recordCallType = ref<AvCallType>(route.query.callType === 'audio' ? 'audio' : 'video')
-  const inviteUserIds = ref<string[]>([])
-  const sceneType = ref<'user' | 'group'>(route.query.scene === 'group' ? 'group' : 'user')
-  const isMaximized = ref(false)
-  const callSeconds = ref(0)
-  const waitingDots = ref(0)
-  const focusIdentity = ref(LIVEKIT_LOCAL_IDENTITY)
-  const mainVideoEl = ref<HTMLVideoElement | null>(null)
-  const remoteAudioContainer = ref<HTMLElement | null>(null)
-  const tileVideoEls = new Map<string, HTMLVideoElement>()
-  const hadRemotePeer = ref(false)
-
-  let timer: ReturnType<typeof setInterval> | undefined
-  let waitingAnimTimer: ReturnType<typeof setInterval> | undefined
-  let unansweredTimer: ReturnType<typeof setTimeout> | undefined
-  let unlistenJoin: UnlistenFn | undefined
-  let unlistenRemoteHangup: UnlistenFn | undefined
-  let hangingUp = false
-  let prevRemoteIds = new Set<string>()
-  const remoteNameCache = new Map<string, string>()
-  const reconnectTimers = new Map<string, ReturnType<typeof setTimeout>>()
-  const reconnectingParticipants = ref<ReconnectingParticipant[]>([])
-  const callEnding = ref(false)
-  const endingTipKey = ref('audioVideoCall.callEnded')
-
-  const selfUserId = computed(() => userStore.authInfo.userId || '')
-  // 仅视频通话显示摄像头；群语音进 video 窗仍隐藏
-  const showCameraControl = computed(() => recordCallType.value === 'video')
-  /** 群聊用 Name 组件按 userId + groupId 解析群名片/备注 */
-  const resolveParticipantName = computed(() => sceneType.value === 'group')
-  const reconnectingIdSet = computed(() => new Set(reconnectingParticipants.value.map((item) => item.identity)))
-
-  const {
-    micOn,
-    cameraOn,
-    remoteParticipants,
-    mediaRevision,
-    connect,
-    disconnect,
-    toggleMic,
-    toggleCamera,
-    attachVideoTo
-  } = useLivekitRoom({
-    video: true,
-    // audio 通话（含群语音开 video 窗）默认不开摄像头
-    initialCameraOn: route.query.callType !== 'audio',
-    remoteAudioContainer,
-    onConnected: () => {
-      avCallStore.setStatus('calling')
-    },
-    onError: (error) => {
-      window.$message?.error(t(livekitErrorI18nKey(error)))
-    }
-  })
-
-  const notifyChatRoomChange = () => {
-    const id = chatSessionId.value.trim()
-    if (!id) return
-    avCallStore.notifyRoomChange(id)
-    void emit(CALL_ROOM_CHANGE_EVENT, { sessionId: id }).catch(() => undefined)
-  }
-  const localParticipant = computed<CallParticipantView>(() => ({
-    identity: LIVEKIT_LOCAL_IDENTITY,
-    displayName: t('audioVideoCall.meLabel'),
-    avatarId: selfUserId.value,
-    hasVideo: cameraOn.value,
-    isLocal: true
+const remoteViews = computed<CallParticipantView[]>(() =>
+  remoteParticipants.value.map((item) => ({
+    identity: item.identity,
+    displayName: sceneType.value === 'user' && displayName.value ? displayName.value : item.name || item.identity,
+    avatarId: item.identity,
+    hasVideo: item.hasVideo,
+    isLocal: false
   }))
+)
 
-  const remoteViews = computed<CallParticipantView[]>(() =>
-    remoteParticipants.value.map((item) => ({
-      identity: item.identity,
-      displayName: sceneType.value === 'user' && displayName.value ? displayName.value : item.name || item.identity,
-      avatarId: item.identity,
-      hasVideo: item.hasVideo,
-      isLocal: false
-    }))
-  )
+/** 期望出现在侧栏的远端用户：群聊为邀请列表，单聊为对端 */
+const expectedRemoteIds = computed(() => {
+  if (inviteUserIds.value.length) return inviteUserIds.value
+  if (sceneType.value === 'user' && peerId.value) return [peerId.value]
+  return []
+})
 
-  /** 期望出现在侧栏的远端用户：群聊为邀请列表，单聊为对端 */
-  const expectedRemoteIds = computed(() => {
-    if (inviteUserIds.value.length) return inviteUserIds.value
-    if (sceneType.value === 'user' && peerId.value) return [peerId.value]
-    return []
-  })
+const joinedRemoteIdSet = computed(() => new Set(remoteParticipants.value.map((item) => item.identity)))
 
-  const joinedRemoteIdSet = computed(() => new Set(remoteParticipants.value.map((item) => item.identity)))
+const reconnectingViews = computed<CallParticipantView[]>(() =>
+  reconnectingParticipants.value.map((item) => ({
+    identity: item.identity,
+    displayName:
+      sceneType.value === 'user' && displayName.value ? displayName.value : item.displayName || item.identity,
+    avatarId: item.identity,
+    hasVideo: false,
+    isLocal: false,
+    waiting: true,
+    reconnecting: true
+  }))
+)
 
-  const reconnectingViews = computed<CallParticipantView[]>(() =>
-    reconnectingParticipants.value.map((item) => ({
-      identity: item.identity,
-      displayName:
-        sceneType.value === 'user' && displayName.value ? displayName.value : item.displayName || item.identity,
-      avatarId: item.identity,
+const waitingViews = computed<CallParticipantView[]>(() => {
+  const self = selfUserId.value
+  const reconnecting = reconnectingIdSet.value
+  return expectedRemoteIds.value
+    .filter((id) => id && id !== self && !joinedRemoteIdSet.value.has(id) && !reconnecting.has(id))
+    .map((id) => ({
+      identity: id,
+      displayName: id,
+      avatarId: id,
       hasVideo: false,
       isLocal: false,
-      waiting: true,
-      reconnecting: true
+      waiting: true
     }))
-  )
+})
 
-  const waitingViews = computed<CallParticipantView[]>(() => {
-    const self = selfUserId.value
-    const reconnecting = reconnectingIdSet.value
-    return expectedRemoteIds.value
-      .filter((id) => id && id !== self && !joinedRemoteIdSet.value.has(id) && !reconnecting.has(id))
-      .map((id) => ({
-        identity: id,
-        displayName: id,
-        avatarId: id,
-        hasVideo: false,
-        isLocal: false,
-        waiting: true
-      }))
-  })
+const allParticipants = computed(() => [
+  localParticipant.value,
+  ...remoteViews.value,
+  ...reconnectingViews.value,
+  ...waitingViews.value
+])
 
-  const allParticipants = computed(() => [
-    localParticipant.value,
-    ...remoteViews.value,
-    ...reconnectingViews.value,
-    ...waitingViews.value
-  ])
+const focusParticipant = computed(
+  () => allParticipants.value.find((item) => item.identity === focusIdentity.value) || localParticipant.value
+)
 
-  const focusParticipant = computed(
-    () => allParticipants.value.find((item) => item.identity === focusIdentity.value) || localParticipant.value
-  )
+const sideParticipants = computed(() => allParticipants.value.filter((item) => item.identity !== focusIdentity.value))
 
-  const sideParticipants = computed(() => allParticipants.value.filter((item) => item.identity !== focusIdentity.value))
-
-  const focusHasVideo = computed(() => focusParticipant.value.hasVideo)
-  const focusIsLocal = computed(() => focusParticipant.value.isLocal)
-  const focusIsWaiting = computed(() => !!focusParticipant.value.waiting)
-  const focusDisplayName = computed(() => {
-    if (focusIsWaiting.value && sceneType.value === 'user' && displayName.value) {
-      return displayName.value
-    }
-    return focusParticipant.value.displayName
-  })
-  const focusAvatarId = computed(() => focusParticipant.value.avatarId)
-  const focusStatusLabel = computed(() => {
-    if (callEnding.value) return t(endingTipKey.value)
-    if (focusParticipant.value.reconnecting) return t('audioVideoCall.peerDisconnected')
-    if (focusIsWaiting.value) return t('audioVideoCall.waitingUserAnswer')
-    return t('audioVideoCall.cameraOffLabel')
-  })
-
-  const hasRemotePeer = computed(() => remoteParticipants.value.length > 0)
-  const isAloneInCall = computed(
-    () => remoteParticipants.value.length === 0 && reconnectingParticipants.value.length === 0
-  )
-  const participantCount = computed(() => allParticipants.value.length)
-
-  const clearReconnectTimer = (identity: string) => {
-    const handle = reconnectTimers.get(identity)
-    if (handle) {
-      clearTimeout(handle)
-      reconnectTimers.delete(identity)
-    }
+const focusHasVideo = computed(() => focusParticipant.value.hasVideo)
+const focusIsLocal = computed(() => focusParticipant.value.isLocal)
+const focusIsWaiting = computed(() => !!focusParticipant.value.waiting)
+const focusDisplayName = computed(() => {
+  if (focusIsWaiting.value && sceneType.value === 'user' && displayName.value) {
+    return displayName.value
   }
+  return focusParticipant.value.displayName
+})
+const focusAvatarId = computed(() => focusParticipant.value.avatarId)
+const focusStatusLabel = computed(() => {
+  if (callEnding.value) return t(endingTipKey.value)
+  if (focusParticipant.value.reconnecting) return t('audioVideoCall.peerDisconnected')
+  if (focusIsWaiting.value) return t('audioVideoCall.waitingUserAnswer')
+  return t('audioVideoCall.cameraOffLabel')
+})
 
-  const clearAllReconnectTimers = () => {
-    for (const handle of reconnectTimers.values()) {
-      clearTimeout(handle)
-    }
-    reconnectTimers.clear()
-    reconnectingParticipants.value = []
-  }
+const hasRemotePeer = computed(() => remoteParticipants.value.length > 0)
+const isAloneInCall = computed(
+  () => remoteParticipants.value.length === 0 && reconnectingParticipants.value.length === 0
+)
+const participantCount = computed(() => allParticipants.value.length)
 
-  const removeReconnecting = (identity: string) => {
-    clearReconnectTimer(identity)
-    reconnectingParticipants.value = reconnectingParticipants.value.filter((item) => item.identity !== identity)
-  }
-
-  const collectHangupUserIds = () => {
-    const self = selfUserId.value
-    const ids = new Set<string>()
-    for (const id of inviteUserIds.value) {
-      if (id && id !== self) ids.add(id)
-    }
-    for (const item of remoteParticipants.value) {
-      if (item.identity && item.identity !== self) ids.add(item.identity)
-    }
-    for (const item of reconnectingParticipants.value) {
-      if (item.identity && item.identity !== self) ids.add(item.identity)
-    }
-    if (sceneType.value === 'user' && peerId.value && peerId.value !== self) {
-      ids.add(peerId.value)
-    }
-    return [...ids]
-  }
-
-  const endCall = async (options: {
-    notifyApi: boolean
-    showEndedTip?: boolean
-    tipKey?: string
-    sendCallRecord?: boolean
-    callRecordStatus?: Extract<CallRecordCallStatus, 'ended' | 'missed' | 'canceled'>
-  }) => {
-    if (hangingUp) return
-    hangingUp = true
-    try {
-      clearUnansweredTimer()
-      if (options.showEndedTip) {
-        callEnding.value = true
-        endingTipKey.value = options.tipKey || 'audioVideoCall.callEnded'
-        window.$message?.info(t(endingTipKey.value))
-        await new Promise<void>((resolve) => {
-          setTimeout(resolve, END_CLOSE_DELAY_MS)
-        })
-      }
-      if (options.notifyApi) {
-        if (sceneType.value === 'user' && peerId.value) {
-          await avCallApi.hangupUser({ userId: peerId.value }).catch(() => undefined)
-        } else if (sceneType.value === 'group' && peerId.value) {
-          const userIds = collectHangupUserIds()
-          if (userIds.length) {
-            await avCallApi.hangupGroup({ groupId: peerId.value, userIds }).catch(() => undefined)
-          }
-        }
-      }
-      if (options.sendCallRecord !== false) {
-        const recordSessionId = chatSessionId.value.trim() || resolveChatSessionIdByPeer(peerId.value, sceneType.value)
-        if (recordSessionId) {
-          chatSessionId.value = recordSessionId
-          const status = options.callRecordStatus || (hadRemotePeer.value ? 'ended' : 'canceled')
-          await sendCallRecordMsg({
-            chatSessionId: recordSessionId,
-            callType: recordCallType.value,
-            callStatus: status,
-            duration: status === 'ended' ? callSeconds.value : 0
-          })
-        } else {
-          console.warn('[callRecord] skip: no chatSessionId', peerId.value, sceneType.value)
-        }
-      }
-      clearAllReconnectTimers()
-      await disconnect()
-      avCallStore.clear()
-      await closeCurrentWindow()
-    } finally {
-      hangingUp = false
-    }
-  }
-
-  const clearUnansweredTimer = () => {
-    if (unansweredTimer) {
-      clearTimeout(unansweredTimer)
-      unansweredTimer = undefined
-    }
-    stopLoopSound('call')
-  }
-
-  const startUnansweredTimer = () => {
-    clearUnansweredTimer()
-    if (hadRemotePeer.value) return
-    if (appSettings.notifications.callSound) {
-      startLoopSound('call')
-    }
-    unansweredTimer = setTimeout(() => {
-      void endCall({
-        notifyApi: true,
-        showEndedTip: true,
-        tipKey: 'audioVideoCall.nobodyAnswered',
-        callRecordStatus: 'missed'
-      })
-    }, NO_ANSWER_MS)
-  }
-
-  const onReconnectTimeout = (identity: string) => {
+const clearReconnectTimer = (identity: string) => {
+  const handle = reconnectTimers.get(identity)
+  if (handle) {
+    clearTimeout(handle)
     reconnectTimers.delete(identity)
-    removeReconnecting(identity)
-    inviteUserIds.value = inviteUserIds.value.filter((id) => id !== identity)
-    if (focusIdentity.value === identity) {
+  }
+}
+
+const clearAllReconnectTimers = () => {
+  for (const handle of reconnectTimers.values()) {
+    clearTimeout(handle)
+  }
+  reconnectTimers.clear()
+  reconnectingParticipants.value = []
+}
+
+const removeReconnecting = (identity: string) => {
+  clearReconnectTimer(identity)
+  reconnectingParticipants.value = reconnectingParticipants.value.filter((item) => item.identity !== identity)
+}
+
+const collectHangupUserIds = () => {
+  const self = selfUserId.value
+  const ids = new Set<string>()
+  for (const id of inviteUserIds.value) {
+    if (id && id !== self) ids.add(id)
+  }
+  for (const item of remoteParticipants.value) {
+    if (item.identity && item.identity !== self) ids.add(item.identity)
+  }
+  for (const item of reconnectingParticipants.value) {
+    if (item.identity && item.identity !== self) ids.add(item.identity)
+  }
+  if (sceneType.value === 'user' && peerId.value && peerId.value !== self) {
+    ids.add(peerId.value)
+  }
+  return [...ids]
+}
+
+const endCall = async (options: {
+  notifyApi: boolean
+  showEndedTip?: boolean
+  tipKey?: string
+  sendCallRecord?: boolean
+  callRecordStatus?: Extract<CallRecordCallStatus, 'ended' | 'missed' | 'canceled'>
+}) => {
+  if (hangingUp) return
+  hangingUp = true
+  try {
+    clearUnansweredTimer()
+    if (options.showEndedTip) {
+      callEnding.value = true
+      endingTipKey.value = options.tipKey || 'audioVideoCall.callEnded'
+      window.$message?.info(t(endingTipKey.value))
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, END_CLOSE_DELAY_MS)
+      })
+    }
+    if (options.notifyApi) {
+      if (sceneType.value === 'user' && peerId.value) {
+        await avCallApi.hangupUser({ userId: peerId.value }).catch(() => undefined)
+      } else if (sceneType.value === 'group' && peerId.value) {
+        const userIds = collectHangupUserIds()
+        if (userIds.length) {
+          await avCallApi.hangupGroup({ groupId: peerId.value, userIds }).catch(() => undefined)
+        }
+      }
+    }
+    if (options.sendCallRecord !== false) {
+      const recordSessionId = chatSessionId.value.trim() || resolveChatSessionIdByPeer(peerId.value, sceneType.value)
+      if (recordSessionId) {
+        chatSessionId.value = recordSessionId
+        const status = options.callRecordStatus || (hadRemotePeer.value ? 'ended' : 'canceled')
+        await sendCallRecordMsg({
+          chatSessionId: recordSessionId,
+          callType: recordCallType.value,
+          callStatus: status,
+          duration: status === 'ended' ? callSeconds.value : 0
+        })
+      } else {
+        console.warn('[callRecord] skip: no chatSessionId', peerId.value, sceneType.value)
+      }
+    }
+    clearAllReconnectTimers()
+    await disconnect()
+    avCallStore.clear()
+    await closeCurrentWindow()
+  } finally {
+    hangingUp = false
+  }
+}
+
+const clearUnansweredTimer = () => {
+  if (unansweredTimer) {
+    clearTimeout(unansweredTimer)
+    unansweredTimer = undefined
+  }
+  stopLoopSound('call')
+}
+
+const startUnansweredTimer = () => {
+  clearUnansweredTimer()
+  if (hadRemotePeer.value) return
+  if (appSettings.notifications.callSound) {
+    startLoopSound('call')
+  }
+  unansweredTimer = setTimeout(() => {
+    void endCall({
+      notifyApi: true,
+      showEndedTip: true,
+      tipKey: 'audioVideoCall.nobodyAnswered',
+      callRecordStatus: 'missed'
+    })
+  }, NO_ANSWER_MS)
+}
+
+const onReconnectTimeout = (identity: string) => {
+  reconnectTimers.delete(identity)
+  removeReconnecting(identity)
+  inviteUserIds.value = inviteUserIds.value.filter((id) => id !== identity)
+  if (focusIdentity.value === identity) {
+    focusIdentity.value = LIVEKIT_LOCAL_IDENTITY
+  }
+  if (isAloneInCall.value) {
+    void endCall({ notifyApi: true, showEndedTip: true })
+  }
+}
+
+const startCallTimer = () => {
+  if (timer) return
+  avCallStore.setStatus('connected')
+  timer = setInterval(() => {
+    callSeconds.value += 1
+  }, 1000)
+}
+
+watch(hasRemotePeer, (joined) => {
+  if (joined) {
+    hadRemotePeer.value = true
+    clearUnansweredTimer()
+    startCallTimer()
+  }
+})
+
+// 远端进/出房 → 通知对应聊天会话刷新通话状态栏（2s 延迟在状态栏侧）
+watch(
+  () =>
+    remoteParticipants.value
+      .map((item) => item.identity)
+      .sort()
+      .join(','),
+  (next, prev) => {
+    if (next === prev) return
+    if (!sessionId.value || !chatSessionId.value.trim()) return
+    notifyChatRoomChange()
+  }
+)
+
+watch(
+  remoteParticipants,
+  (list) => {
+    const currentIds = new Set(list.map((item) => item.identity))
+
+    for (const item of list) {
+      remoteNameCache.set(
+        item.identity,
+        sceneType.value === 'user' && displayName.value ? displayName.value : item.name || item.identity
+      )
+    }
+
+    for (const item of [...reconnectingParticipants.value]) {
+      if (currentIds.has(item.identity)) {
+        removeReconnecting(item.identity)
+      }
+    }
+
+    for (const identity of prevRemoteIds) {
+      if (currentIds.has(identity) || reconnectingIdSet.value.has(identity)) continue
+      const cachedName =
+        sceneType.value === 'user' && displayName.value ? displayName.value : remoteNameCache.get(identity) || identity
+      reconnectingParticipants.value = [
+        ...reconnectingParticipants.value.filter((item) => item.identity !== identity),
+        { identity, displayName: cachedName }
+      ]
+      clearReconnectTimer(identity)
+      reconnectTimers.set(
+        identity,
+        setTimeout(() => onReconnectTimeout(identity), RECONNECT_HOLD_MS)
+      )
+    }
+
+    prevRemoteIds = currentIds
+
+    const focusStillPresent =
+      focusIdentity.value === LIVEKIT_LOCAL_IDENTITY ||
+      currentIds.has(focusIdentity.value) ||
+      reconnectingIdSet.value.has(focusIdentity.value)
+    if (!focusStillPresent) {
+      // 主画面默认回到自己
       focusIdentity.value = LIVEKIT_LOCAL_IDENTITY
     }
-    if (isAloneInCall.value) {
-      void endCall({ notifyApi: true, showEndedTip: true })
-    }
-  }
+  },
+  { deep: true }
+)
 
-  const startCallTimer = () => {
-    if (timer) return
-    avCallStore.setStatus('connected')
-    timer = setInterval(() => {
-      callSeconds.value += 1
-    }, 1000)
-  }
+const durationTime = computed(() => {
+  const h = Math.floor(callSeconds.value / 3600)
+  const m = Math.floor((callSeconds.value % 3600) / 60)
+  const s = callSeconds.value % 60
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
+})
 
-  watch(hasRemotePeer, (joined) => {
-    if (joined) {
-      hadRemotePeer.value = true
-      clearUnansweredTimer()
-      startCallTimer()
-    }
+const statusText = computed(() => {
+  if (callEnding.value) return t(endingTipKey.value)
+  if (hasRemotePeer.value) return durationTime.value
+  const dots = '.'.repeat((waitingDots.value % 3) + 1)
+  if (reconnectingParticipants.value.length > 0) {
+    return `${t('audioVideoCall.peerDisconnected')}${dots}`
+  }
+  return `${t('audioVideoCall.waitingAnswer')}${dots}`
+})
+
+const setTileVideoRef = (identity: string, el: unknown) => {
+  if (el instanceof HTMLVideoElement) {
+    tileVideoEls.set(identity, el)
+    attachVideoTo(el, identity)
+  } else {
+    tileVideoEls.delete(identity)
+  }
+}
+
+const syncVideoAttachments = async () => {
+  await nextTick()
+  // 始终保持挂载（含 muted），关摄像头只盖遮罩，避免反复 detach 闪烁
+  attachVideoTo(mainVideoEl.value, focusIdentity.value)
+  for (const item of sideParticipants.value) {
+    const el = tileVideoEls.get(item.identity)
+    if (el) attachVideoTo(el, item.identity)
+  }
+}
+
+// 仅在主画面切换或轨道真正增删时重挂；开关麦/摄像头只改遮罩与 hasVideo
+watch([focusIdentity, mediaRevision], () => {
+  void syncVideoAttachments()
+})
+
+watch(mainVideoEl, (el) => {
+  if (el) attachVideoTo(el, focusIdentity.value)
+})
+
+const applyPayload = (payload: Partial<CallWindowJoinPayload>) => {
+  if (payload.sessionId) sessionId.value = payload.sessionId
+  if (payload.peerId) peerId.value = payload.peerId
+  if (payload.displayName) displayName.value = payload.displayName
+  if (payload.sceneType === 'group' || payload.sceneType === 'user') sceneType.value = payload.sceneType
+  if (payload.callType === 'audio' || payload.callType === 'video') {
+    recordCallType.value = payload.callType
+  }
+  if (payload.chatSessionId) chatSessionId.value = payload.chatSessionId
+  if (!chatSessionId.value && peerId.value) {
+    chatSessionId.value = resolveChatSessionIdByPeer(peerId.value, sceneType.value)
+  }
+  if (payload.inviteUserIds) {
+    inviteUserIds.value = parseInviteUserIds(payload.inviteUserIds)
+  }
+}
+
+const applyFromRoute = () => {
+  applyPayload({
+    sessionId: String(route.query.sessionId || ''),
+    peerId: String(route.query.peerId || ''),
+    displayName: String(route.query.displayName || route.query.peerId || ''),
+    sceneType: route.query.scene === 'group' ? 'group' : 'user',
+    callType: route.query.callType === 'audio' ? 'audio' : 'video',
+    chatSessionId: String(route.query.chatSessionId || ''),
+    inviteUserIds: parseInviteUserIds(route.query.inviteUserIds)
   })
+}
 
-  // 远端进/出房 → 通知对应聊天会话刷新通话状态栏（2s 延迟在状态栏侧）
-  watch(
-    () =>
-      remoteParticipants.value
-        .map((item) => item.identity)
-        .sort()
-        .join(','),
-    (next, prev) => {
-      if (next === prev) return
-      if (!sessionId.value || !chatSessionId.value.trim()) return
-      notifyChatRoomChange()
-    }
-  )
-
-  watch(
-    remoteParticipants,
-    (list) => {
-      const currentIds = new Set(list.map((item) => item.identity))
-
-      for (const item of list) {
-        remoteNameCache.set(
-          item.identity,
-          sceneType.value === 'user' && displayName.value ? displayName.value : item.name || item.identity
-        )
-      }
-
-      for (const item of [...reconnectingParticipants.value]) {
-        if (currentIds.has(item.identity)) {
-          removeReconnecting(item.identity)
-        }
-      }
-
-      for (const identity of prevRemoteIds) {
-        if (currentIds.has(identity) || reconnectingIdSet.value.has(identity)) continue
-        const cachedName =
-          sceneType.value === 'user' && displayName.value
-            ? displayName.value
-            : remoteNameCache.get(identity) || identity
-        reconnectingParticipants.value = [
-          ...reconnectingParticipants.value.filter((item) => item.identity !== identity),
-          { identity, displayName: cachedName }
-        ]
-        clearReconnectTimer(identity)
-        reconnectTimers.set(
-          identity,
-          setTimeout(() => onReconnectTimeout(identity), RECONNECT_HOLD_MS)
-        )
-      }
-
-      prevRemoteIds = currentIds
-
-      const focusStillPresent =
-        focusIdentity.value === LIVEKIT_LOCAL_IDENTITY ||
-        currentIds.has(focusIdentity.value) ||
-        reconnectingIdSet.value.has(focusIdentity.value)
-      if (!focusStillPresent) {
-        // 主画面默认回到自己
-        focusIdentity.value = LIVEKIT_LOCAL_IDENTITY
-      }
-    },
-    { deep: true }
-  )
-
-  const durationTime = computed(() => {
-    const h = Math.floor(callSeconds.value / 3600)
-    const m = Math.floor((callSeconds.value % 3600) / 60)
-    const s = callSeconds.value % 60
-    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
+const joinRoom = async () => {
+  if (!sessionId.value) return
+  avCallStore.setCallContext({
+    sessionId: sessionId.value,
+    sceneType: sceneType.value,
+    callType: recordCallType.value,
+    peerId: peerId.value,
+    displayName: displayName.value,
+    status: 'calling'
   })
+  await connect(sessionId.value, sceneType.value)
+  await syncVideoAttachments()
+  startUnansweredTimer()
+}
 
-  const statusText = computed(() => {
-    if (callEnding.value) return t(endingTipKey.value)
-    if (hasRemotePeer.value) return durationTime.value
-    const dots = '.'.repeat((waitingDots.value % 3) + 1)
-    if (reconnectingParticipants.value.length > 0) {
-      return `${t('audioVideoCall.peerDisconnected')}${dots}`
-    }
-    return `${t('audioVideoCall.waitingAnswer')}${dots}`
+const onToggleMic = () => {
+  void toggleMic()
+}
+const onToggleCamera = () => {
+  void toggleCamera()
+}
+
+const onHangup = () => {
+  void endCall({ notifyApi: true })
+}
+
+const onRemoteHangup = (payload: CallRemoteHangupPayload) => {
+  if (!payload.sessionId || payload.sessionId !== sessionId.value) return
+  if (sceneType.value === 'user') {
+    void endCall({ notifyApi: false, showEndedTip: true, sendCallRecord: false })
+    return
+  }
+  if (isAloneInCall.value) {
+    void endCall({ notifyApi: false, showEndedTip: true, sendCallRecord: false })
+  }
+}
+
+onMounted(async () => {
+  applyFromRoute()
+  waitingAnimTimer = setInterval(() => {
+    waitingDots.value = (waitingDots.value + 1) % 3
+  }, 500)
+  unlistenJoin = await listen<CallWindowJoinPayload>(CALL_JOIN_EVENT, (event) => {
+    applyPayload(event.payload)
+    void joinRoom()
   })
-
-  const setTileVideoRef = (identity: string, el: unknown) => {
-    if (el instanceof HTMLVideoElement) {
-      tileVideoEls.set(identity, el)
-      attachVideoTo(el, identity)
-    } else {
-      tileVideoEls.delete(identity)
-    }
-  }
-
-  const syncVideoAttachments = async () => {
-    await nextTick()
-    // 始终保持挂载（含 muted），关摄像头只盖遮罩，避免反复 detach 闪烁
-    attachVideoTo(mainVideoEl.value, focusIdentity.value)
-    for (const item of sideParticipants.value) {
-      const el = tileVideoEls.get(item.identity)
-      if (el) attachVideoTo(el, item.identity)
-    }
-  }
-
-  // 仅在主画面切换或轨道真正增删时重挂；开关麦/摄像头只改遮罩与 hasVideo
-  watch([focusIdentity, mediaRevision], () => {
-    void syncVideoAttachments()
+  unlistenRemoteHangup = await listen<CallRemoteHangupPayload>(CALL_REMOTE_HANGUP_EVENT, (event) => {
+    onRemoteHangup(event.payload)
   })
-
-  watch(mainVideoEl, (el) => {
-    if (el) attachVideoTo(el, focusIdentity.value)
-  })
-
-  const applyPayload = (payload: Partial<CallWindowJoinPayload>) => {
-    if (payload.sessionId) sessionId.value = payload.sessionId
-    if (payload.peerId) peerId.value = payload.peerId
-    if (payload.displayName) displayName.value = payload.displayName
-    if (payload.sceneType === 'group' || payload.sceneType === 'user') sceneType.value = payload.sceneType
-    if (payload.callType === 'audio' || payload.callType === 'video') {
-      recordCallType.value = payload.callType
-    }
-    if (payload.chatSessionId) chatSessionId.value = payload.chatSessionId
-    if (!chatSessionId.value && peerId.value) {
-      chatSessionId.value = resolveChatSessionIdByPeer(peerId.value, sceneType.value)
-    }
-    if (payload.inviteUserIds) {
-      inviteUserIds.value = parseInviteUserIds(payload.inviteUserIds)
-    }
+  if (sessionId.value) {
+    void joinRoom()
   }
+})
 
-  const applyFromRoute = () => {
-    applyPayload({
-      sessionId: String(route.query.sessionId || ''),
-      peerId: String(route.query.peerId || ''),
-      displayName: String(route.query.displayName || route.query.peerId || ''),
-      sceneType: route.query.scene === 'group' ? 'group' : 'user',
-      callType: route.query.callType === 'audio' ? 'audio' : 'video',
-      chatSessionId: String(route.query.chatSessionId || ''),
-      inviteUserIds: parseInviteUserIds(route.query.inviteUserIds)
-    })
-  }
-
-  const joinRoom = async () => {
-    if (!sessionId.value) return
-    avCallStore.setCallContext({
-      sessionId: sessionId.value,
-      sceneType: sceneType.value,
-      callType: recordCallType.value,
-      peerId: peerId.value,
-      displayName: displayName.value,
-      status: 'calling'
-    })
-    await connect(sessionId.value, sceneType.value)
-    await syncVideoAttachments()
-    startUnansweredTimer()
-  }
-
-  const onToggleMic = () => {
-    void toggleMic()
-  }
-  const onToggleCamera = () => {
-    void toggleCamera()
-  }
-
-  const onHangup = () => {
-    void endCall({ notifyApi: true })
-  }
-
-  const onRemoteHangup = (payload: CallRemoteHangupPayload) => {
-    if (!payload.sessionId || payload.sessionId !== sessionId.value) return
-    if (sceneType.value === 'user') {
-      void endCall({ notifyApi: false, showEndedTip: true, sendCallRecord: false })
-      return
-    }
-    if (isAloneInCall.value) {
-      void endCall({ notifyApi: false, showEndedTip: true, sendCallRecord: false })
-    }
-  }
-
-  onMounted(async () => {
-    applyFromRoute()
-    waitingAnimTimer = setInterval(() => {
-      waitingDots.value = (waitingDots.value + 1) % 3
-    }, 500)
-    unlistenJoin = await listen<CallWindowJoinPayload>(CALL_JOIN_EVENT, (event) => {
-      applyPayload(event.payload)
-      void joinRoom()
-    })
-    unlistenRemoteHangup = await listen<CallRemoteHangupPayload>(CALL_REMOTE_HANGUP_EVENT, (event) => {
-      onRemoteHangup(event.payload)
-    })
-    if (sessionId.value) {
-      void joinRoom()
-    }
-  })
-
-  onBeforeUnmount(() => {
-    unlistenJoin?.()
-    unlistenRemoteHangup?.()
-    clearUnansweredTimer()
-    clearAllReconnectTimers()
-    if (timer) clearInterval(timer)
-    if (waitingAnimTimer) clearInterval(waitingAnimTimer)
-    void disconnect()
-  })
+onBeforeUnmount(() => {
+  unlistenJoin?.()
+  unlistenRemoteHangup?.()
+  clearUnansweredTimer()
+  clearAllReconnectTimers()
+  if (timer) clearInterval(timer)
+  if (waitingAnimTimer) clearInterval(waitingAnimTimer)
+  void disconnect()
+})
 </script>
 
 <style lang="scss" scoped>

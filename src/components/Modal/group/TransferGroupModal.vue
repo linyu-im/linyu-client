@@ -86,113 +86,111 @@
 </template>
 
 <script setup lang="ts">
-  import { groupApi } from '@/api'
-  import { useEscapeOverlay } from '@/composables/useEscapeOverlayStack'
-  import { useChatStore } from '@/stores/chat/chat'
-  import { usePeerInfoStore } from '@/stores/user/peerInfo'
-  import { useUserStore } from '@/stores/user/user'
-  import type { GroupMember } from '@/types/api/groupMember'
-  import { useI18n } from 'vue-i18n'
+import { groupApi } from '@/api'
+import { useEscapeOverlay } from '@/composables/useEscapeOverlayStack'
+import { useChatStore } from '@/stores/chat/chat'
+import { usePeerInfoStore } from '@/stores/user/peerInfo'
+import { useUserStore } from '@/stores/user/user'
+import type { GroupMember } from '@/types/api/groupMember'
+import { useI18n } from 'vue-i18n'
 
-  const props = defineProps<{
-    groupId: string
-  }>()
+const props = defineProps<{
+  groupId: string
+}>()
 
-  const emit = defineEmits<(e: 'success') => void>()
+const emit = defineEmits<(e: 'success') => void>()
 
-  const visible = defineModel<boolean>('show', { default: false })
+const visible = defineModel<boolean>('show', { default: false })
 
-  const { t } = useI18n()
-  const userStore = useUserStore()
-  const peerInfoStore = usePeerInfoStore()
-  const chatStore = useChatStore()
+const { t } = useI18n()
+const userStore = useUserStore()
+const peerInfoStore = usePeerInfoStore()
+const chatStore = useChatStore()
 
-  useEscapeOverlay(() => {
-    visible.value = false
-  }, visible)
+useEscapeOverlay(() => {
+  visible.value = false
+}, visible)
 
-  const searchKeyword = ref('')
-  const selectedId = ref<string | null>(null)
-  const memberList = ref<GroupMember[]>([])
-  const memberListLoading = ref(false)
+const searchKeyword = ref('')
+const selectedId = ref<string | null>(null)
+const memberList = ref<GroupMember[]>([])
+const memberListLoading = ref(false)
 
-  const currentUserId = computed(() => userStore.userInfo?.id || userStore.authInfo?.userId || '')
+const currentUserId = computed(() => userStore.userInfo?.id || userStore.authInfo?.userId || '')
 
-  const getMemberDisplayName = (member: GroupMember) => member.groupNickName?.trim() || member.username
+const getMemberDisplayName = (member: GroupMember) => member.groupNickName?.trim() || member.username
 
-  const matchKeyword = (name: string) => {
-    const keyword = searchKeyword.value.trim().toLowerCase()
-    if (!keyword) return true
-    return name.toLowerCase().includes(keyword)
+const matchKeyword = (name: string) => {
+  const keyword = searchKeyword.value.trim().toLowerCase()
+  if (!keyword) return true
+  return name.toLowerCase().includes(keyword)
+}
+
+const filteredMembers = computed(() => memberList.value.filter((member) => matchKeyword(getMemberDisplayName(member))))
+
+const memberMap = computed(() => {
+  const map = new Map<string, GroupMember>()
+  for (const member of memberList.value) {
+    map.set(member.id, member)
   }
+  return map
+})
 
-  const filteredMembers = computed(() =>
-    memberList.value.filter((member) => matchKeyword(getMemberDisplayName(member)))
-  )
+const selectedMember = computed(() => (selectedId.value ? (memberMap.value.get(selectedId.value) ?? null) : null))
 
-  const memberMap = computed(() => {
-    const map = new Map<string, GroupMember>()
-    for (const member of memberList.value) {
-      map.set(member.id, member)
+const fetchMemberList = () => {
+  if (memberListLoading.value) return
+  memberListLoading.value = true
+  groupApi.listMembers({ groupId: props.groupId }).then((res) => {
+    if (res.code === 0 && res.data) {
+      memberList.value = res.data.filter((m) => m.userId !== currentUserId.value)
+    } else {
+      window.$message.error(res.msg)
     }
-    return map
+    memberListLoading.value = false
   })
+}
 
-  const selectedMember = computed(() => (selectedId.value ? (memberMap.value.get(selectedId.value) ?? null) : null))
-
-  const fetchMemberList = () => {
-    if (memberListLoading.value) return
-    memberListLoading.value = true
-    groupApi.listMembers({ groupId: props.groupId }).then((res) => {
-      if (res.code === 0 && res.data) {
-        memberList.value = res.data.filter((m) => m.userId !== currentUserId.value)
-      } else {
-        window.$message.error(res.msg)
-      }
-      memberListLoading.value = false
-    })
+watch(visible, (show) => {
+  if (show) {
+    fetchMemberList()
   }
+})
 
-  watch(visible, (show) => {
-    if (show) {
-      fetchMemberList()
+const selectMember = (id: string) => {
+  selectedId.value = selectedId.value === id ? null : id
+}
+
+const clearSelection = () => {
+  selectedId.value = null
+}
+
+const onConfirm = () => {
+  if (!selectedMember.value) return
+  groupApi.transferOwner({ groupId: props.groupId, newOwnerId: selectedMember.value.userId }).then((res) => {
+    if (res.code === 0) {
+      peerInfoStore.refreshGroup(props.groupId)
+      chatStore.refreshList()
+      visible.value = false
+      emit('success')
+    } else {
+      window.$message.error(res.msg)
     }
   })
+}
 
-  const selectMember = (id: string) => {
-    selectedId.value = selectedId.value === id ? null : id
-  }
+const resetForm = () => {
+  searchKeyword.value = ''
+  selectedId.value = null
+}
 
-  const clearSelection = () => {
-    selectedId.value = null
-  }
+const onCancel = () => {
+  visible.value = false
+}
 
-  const onConfirm = () => {
-    if (!selectedMember.value) return
-    groupApi.transferOwner({ groupId: props.groupId, newOwnerId: selectedMember.value.userId }).then((res) => {
-      if (res.code === 0) {
-        peerInfoStore.refreshGroup(props.groupId)
-        chatStore.refreshList()
-        visible.value = false
-        emit('success')
-      } else {
-        window.$message.error(res.msg)
-      }
-    })
-  }
-
-  const resetForm = () => {
-    searchKeyword.value = ''
-    selectedId.value = null
-  }
-
-  const onCancel = () => {
-    visible.value = false
-  }
-
-  const onAfterLeave = () => {
-    resetForm()
-  }
+const onAfterLeave = () => {
+  resetForm()
+}
 </script>
 
 <style scoped lang="scss">

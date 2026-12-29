@@ -19,50 +19,50 @@
 </template>
 
 <script setup lang="ts">
-  import type { VoiceContent } from '@/types/api/message'
+import type { VoiceContent } from '@/types/api/message'
 
-  const props = defineProps<{
-    content: VoiceContent
-    isSelf?: boolean
-    uploading?: boolean
-    uploadProgress?: number
-  }>()
+const props = defineProps<{
+  content: VoiceContent
+  isSelf?: boolean
+  uploading?: boolean
+  uploadProgress?: number
+}>()
 
-  const isPlaying = ref(false)
-  const audioRef = ref<HTMLAudioElement | null>(null)
+const isPlaying = ref(false)
+const audioRef = ref<HTMLAudioElement | null>(null)
 
-  const resetPlaying = () => {
-    isPlaying.value = false
-  }
+const resetPlaying = () => {
+  isPlaying.value = false
+}
 
-  const onPlay = () => {
-    if (props.uploading) return
+const onPlay = () => {
+  if (props.uploading) return
 
-    if (isPlaying.value) {
-      audioRef.value?.pause()
-      resetPlaying()
-      return
-    }
-
-    if (!props.content.voiceUrl) {
-      return
-    }
-
-    if (!audioRef.value) {
-      audioRef.value = new Audio(props.content.voiceUrl)
-      audioRef.value.addEventListener('ended', resetPlaying)
-      audioRef.value.addEventListener('pause', resetPlaying)
-    }
-
-    audioRef.value.play().then(() => {
-      isPlaying.value = true
-    })
-  }
-
-  onBeforeUnmount(() => {
+  if (isPlaying.value) {
     audioRef.value?.pause()
     resetPlaying()
+    return
+  }
+
+  if (!props.content.voiceUrl) {
+    return
+  }
+
+  if (!audioRef.value) {
+    audioRef.value = new Audio(props.content.voiceUrl)
+    audioRef.value.addEventListener('ended', resetPlaying)
+    audioRef.value.addEventListener('pause', resetPlaying)
+  }
+
+  audioRef.value.play().then(() => {
+    isPlaying.value = true
   })
+}
+
+onBeforeUnmount(() => {
+  audioRef.value?.pause()
+  resetPlaying()
+})
 </script>
 
 <style scoped lang="scss">

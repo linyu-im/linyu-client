@@ -24,45 +24,45 @@
 </template>
 
 <script setup lang="ts">
-  defineOptions({ name: 'moment' })
-  import MomentFeed from '@/components/Moment/MomentFeed.vue'
-  import MomentFloatNav from '@/components/Moment/MomentFloatNav.vue'
-  import MomentComposeModal from '@/components/Modal/MomentComposeModal.vue'
-  import MomentExpireDaysModal from '@/components/Modal/MomentExpireDaysModal.vue'
-  import { useUserStore } from '@/stores/user/user'
-  import type { MomentFilter } from '@/types/api/moment'
-  import { useI18n } from 'vue-i18n'
+defineOptions({ name: 'moment' })
+import MomentFeed from '@/components/Moment/MomentFeed.vue'
+import MomentFloatNav from '@/components/Moment/MomentFloatNav.vue'
+import MomentComposeModal from '@/components/Modal/MomentComposeModal.vue'
+import MomentExpireDaysModal from '@/components/Modal/MomentExpireDaysModal.vue'
+import { useUserStore } from '@/stores/user/user'
+import type { MomentFilter } from '@/types/api/moment'
+import { useI18n } from 'vue-i18n'
 
-  const { t } = useI18n()
-  const userStore = useUserStore()
+const { t } = useI18n()
+const userStore = useUserStore()
 
-  const activeFilter = ref<MomentFilter>('all')
-  const showCompose = ref(false)
-  const showExpireDays = ref(false)
-  const feedRef = ref<InstanceType<typeof MomentFeed> | null>(null)
+const activeFilter = ref<MomentFilter>('all')
+const showCompose = ref(false)
+const showExpireDays = ref(false)
+const feedRef = ref<InstanceType<typeof MomentFeed> | null>(null)
 
-  const feedViewUserId = computed(() => {
-    if (activeFilter.value === 'mine') return userStore.userInfo.id
-    return undefined
+const feedViewUserId = computed(() => {
+  if (activeFilter.value === 'mine') return userStore.userInfo.id
+  return undefined
+})
+
+const onComposeSuccess = () => {
+  feedRef.value?.refresh()
+}
+
+const onRefresh = () => {
+  feedRef.value?.refresh()?.then(() => {
+    window.$message.success(t('moment.refreshed'))
   })
+}
 
-  const onComposeSuccess = () => {
-    feedRef.value?.refresh()
-  }
+const onSettings = () => {
+  showExpireDays.value = true
+}
 
-  const onRefresh = () => {
-    feedRef.value?.refresh()?.then(() => {
-      window.$message.success(t('moment.refreshed'))
-    })
-  }
-
-  const onSettings = () => {
-    showExpireDays.value = true
-  }
-
-  onActivated(() => {
-    feedRef.value?.refresh()
-  })
+onActivated(() => {
+  feedRef.value?.refresh()
+})
 </script>
 
 <style scoped lang="scss">

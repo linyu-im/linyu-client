@@ -18,16 +18,8 @@ export default {
         : 'echo "No JS/TS/JSON files to check"'
   },
 
-  // Vue 文件：先用 Biome 修复，再用 Prettier 格式化
-  '*.vue': (filenames) => {
-    if (filenames.length === 0) return 'echo "No Vue files to check"'
-
-    const relativeFiles = filenames.map((f) => path.relative(process.cwd(), f)).join(' ')
-    return [
-      `biome check --write --unsafe ${relativeFiles}`,
-      `prettier --write ${relativeFiles}`
-    ]
-  },
+  // Prettier 处理 Vue 模板和样式，脚本以项目的 Biome 检查为准。
+  '*.vue': ['prettier --write', 'biome check --write --unsafe'],
 
   // Rust 文件：使用 cargo fmt
   'src-tauri/**/*.rs': () => 'cargo fmt --manifest-path src-tauri/Cargo.toml'

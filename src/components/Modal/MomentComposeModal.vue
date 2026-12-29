@@ -165,248 +165,248 @@
 </template>
 
 <script setup lang="ts">
-  import { open } from '@tauri-apps/plugin-dialog'
-  import { contactsApi, momentApi, storageApi } from '@/api'
-  import type { Contact } from '@/types/api/contacts'
-  import type { MomentCreateParam, MomentVisibleType } from '@/types/api/moment'
-  import { useEscapeOverlay } from '@/composables/useEscapeOverlayStack'
-  import { useI18n } from 'vue-i18n'
+import { open } from '@tauri-apps/plugin-dialog'
+import { contactsApi, momentApi, storageApi } from '@/api'
+import type { Contact } from '@/types/api/contacts'
+import type { MomentCreateParam, MomentVisibleType } from '@/types/api/moment'
+import { useEscapeOverlay } from '@/composables/useEscapeOverlayStack'
+import { useI18n } from 'vue-i18n'
 
-  const visible = defineModel<boolean>('show', { default: false })
+const visible = defineModel<boolean>('show', { default: false })
 
-  useEscapeOverlay(() => {
-    visible.value = false
-  }, visible)
+useEscapeOverlay(() => {
+  visible.value = false
+}, visible)
 
-  defineProps<{
-    userId: string
-    username: string
-  }>()
+defineProps<{
+  userId: string
+  username: string
+}>()
 
-  const emit = defineEmits<{
-    success: []
-  }>()
+const emit = defineEmits<{
+  success: []
+}>()
 
-  const { t } = useI18n()
-  const maxLength = 500
-  const content = ref('')
-  const visibility = ref<MomentVisibleType>('all')
-  const selectedPeerIds = ref<string[]>([])
-  const contacts = ref<Contact[]>([])
-  const contactSearch = ref('')
-  const contactsLoading = ref(false)
-  const showContactPicker = ref(false)
+const { t } = useI18n()
+const maxLength = 500
+const content = ref('')
+const visibility = ref<MomentVisibleType>('all')
+const selectedPeerIds = ref<string[]>([])
+const contacts = ref<Contact[]>([])
+const contactSearch = ref('')
+const contactsLoading = ref(false)
+const showContactPicker = ref(false)
 
-  useEscapeOverlay(() => {
+useEscapeOverlay(() => {
+  showContactPicker.value = false
+}, showContactPicker)
+
+const mediaList = ref<string[]>([])
+const uploadingMedia = ref(false)
+const submitting = ref(false)
+const needsUserPicker = computed(() => visibility.value === 'include' || visibility.value === 'exclude')
+
+const canSubmit = computed(() => {
+  if (!content.value.trim() || submitting.value) return false
+  if (needsUserPicker.value && selectedPeerIds.value.length === 0) return false
+  return true
+})
+
+const visibilityOptions = computed(() => [
+  { label: () => t('moment.visibility.all'), key: 'all' },
+  { label: () => t('moment.visibility.private'), key: 'private' },
+  { label: () => t('moment.visibility.include'), key: 'include' },
+  { label: () => t('moment.visibility.exclude'), key: 'exclude' }
+])
+
+const selectedVisibilityLabel = computed(() => {
+  const map: Record<MomentVisibleType, string> = {
+    all: t('moment.visibility.all'),
+    private: t('moment.visibility.private'),
+    include: t('moment.visibility.include'),
+    exclude: t('moment.visibility.exclude')
+  }
+  let label = map[visibility.value]
+  if (needsUserPicker.value && selectedPeerIds.value.length > 0) {
+    label += t('moment.compose.selectedCountSuffix', { count: selectedPeerIds.value.length })
+  }
+  return label
+})
+
+const visibilityPickerHint = computed(() =>
+  visibility.value === 'include'
+    ? t('moment.compose.selectUsersHintInclude')
+    : t('moment.compose.selectUsersHintExclude')
+)
+
+const filteredContacts = computed(() => {
+  const keyword = contactSearch.value.trim().toLowerCase()
+  if (!keyword) return contacts.value
+  return contacts.value.filter((contact) => {
+    const name = getContactDisplayName(contact).toLowerCase()
+    return name.includes(keyword) || contact.peerId.includes(keyword)
+  })
+})
+
+const visibilityIconMap: Record<MomentVisibleType, string> = {
+  all: 'visibility-all',
+  private: 'visibility-private',
+  include: 'visibility-include',
+  exclude: 'visibility-exclude'
+}
+
+const visibilityIconName = computed(() => visibilityIconMap[visibility.value])
+
+const composeTools = computed(() => [
+  { key: 'image', label: t('moment.compose.tools.image'), icon: 'image' },
+  { key: 'location', label: t('moment.compose.tools.location'), icon: 'location' },
+  { key: 'emoji', label: t('moment.compose.tools.emoji'), icon: 'emotion' }
+])
+
+const getContactDisplayName = (contact: Contact) => contact.remark || contact.username
+
+const getPeerLabel = (peerId: string) => {
+  const contact = contacts.value.find((item) => item.peerId === peerId)
+  return contact ? getContactDisplayName(contact) : peerId
+}
+
+const fetchContacts = async () => {
+  if (contactsLoading.value) return
+  contactsLoading.value = true
+  try {
+    const res = await contactsApi.friendList()
+    if (res.code === 0 && res.data) {
+      contacts.value = res.data
+    } else {
+      window.$message.error(res.msg || t('moment.compose.loadContactsFailed'))
+    }
+  } catch {
+    window.$message.error(t('moment.compose.loadContactsFailed'))
+  } finally {
+    contactsLoading.value = false
+  }
+}
+
+const onVisibilitySelect = async (key: string) => {
+  const next = key as MomentVisibleType
+  visibility.value = next
+  if (next !== 'include' && next !== 'exclude') {
+    selectedPeerIds.value = []
     showContactPicker.value = false
-  }, showContactPicker)
-
-  const mediaList = ref<string[]>([])
-  const uploadingMedia = ref(false)
-  const submitting = ref(false)
-  const needsUserPicker = computed(() => visibility.value === 'include' || visibility.value === 'exclude')
-
-  const canSubmit = computed(() => {
-    if (!content.value.trim() || submitting.value) return false
-    if (needsUserPicker.value && selectedPeerIds.value.length === 0) return false
-    return true
-  })
-
-  const visibilityOptions = computed(() => [
-    { label: () => t('moment.visibility.all'), key: 'all' },
-    { label: () => t('moment.visibility.private'), key: 'private' },
-    { label: () => t('moment.visibility.include'), key: 'include' },
-    { label: () => t('moment.visibility.exclude'), key: 'exclude' }
-  ])
-
-  const selectedVisibilityLabel = computed(() => {
-    const map: Record<MomentVisibleType, string> = {
-      all: t('moment.visibility.all'),
-      private: t('moment.visibility.private'),
-      include: t('moment.visibility.include'),
-      exclude: t('moment.visibility.exclude')
-    }
-    let label = map[visibility.value]
-    if (needsUserPicker.value && selectedPeerIds.value.length > 0) {
-      label += t('moment.compose.selectedCountSuffix', { count: selectedPeerIds.value.length })
-    }
-    return label
-  })
-
-  const visibilityPickerHint = computed(() =>
-    visibility.value === 'include'
-      ? t('moment.compose.selectUsersHintInclude')
-      : t('moment.compose.selectUsersHintExclude')
-  )
-
-  const filteredContacts = computed(() => {
-    const keyword = contactSearch.value.trim().toLowerCase()
-    if (!keyword) return contacts.value
-    return contacts.value.filter((contact) => {
-      const name = getContactDisplayName(contact).toLowerCase()
-      return name.includes(keyword) || contact.peerId.includes(keyword)
-    })
-  })
-
-  const visibilityIconMap: Record<MomentVisibleType, string> = {
-    all: 'visibility-all',
-    private: 'visibility-private',
-    include: 'visibility-include',
-    exclude: 'visibility-exclude'
+    return
   }
-
-  const visibilityIconName = computed(() => visibilityIconMap[visibility.value])
-
-  const composeTools = computed(() => [
-    { key: 'image', label: t('moment.compose.tools.image'), icon: 'image' },
-    { key: 'location', label: t('moment.compose.tools.location'), icon: 'location' },
-    { key: 'emoji', label: t('moment.compose.tools.emoji'), icon: 'emotion' }
-  ])
-
-  const getContactDisplayName = (contact: Contact) => contact.remark || contact.username
-
-  const getPeerLabel = (peerId: string) => {
-    const contact = contacts.value.find((item) => item.peerId === peerId)
-    return contact ? getContactDisplayName(contact) : peerId
+  if (contacts.value.length === 0) {
+    await fetchContacts()
   }
+  await nextTick()
+  showContactPicker.value = true
+}
 
-  const fetchContacts = async () => {
-    if (contactsLoading.value) return
-    contactsLoading.value = true
-    try {
-      const res = await contactsApi.friendList()
-      if (res.code === 0 && res.data) {
-        contacts.value = res.data
-      } else {
-        window.$message.error(res.msg || t('moment.compose.loadContactsFailed'))
+const togglePeer = (peerId: string) => {
+  if (selectedPeerIds.value.includes(peerId)) {
+    removePeer(peerId)
+  } else {
+    selectedPeerIds.value.push(peerId)
+  }
+}
+
+const removePeer = (peerId: string) => {
+  selectedPeerIds.value = selectedPeerIds.value.filter((id) => id !== peerId)
+}
+
+watch(visible, (show) => {
+  if (show && needsUserPicker.value && contacts.value.length === 0) {
+    void fetchContacts()
+  }
+})
+
+const pickAndUploadMedia = async () => {
+  const remaining = 9 - mediaList.value.length
+  if (remaining <= 0 || uploadingMedia.value) return
+
+  const selected = await open({
+    multiple: true,
+    title: t('moment.compose.addImage'),
+    filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp'] }]
+  })
+  if (!selected) return
+
+  const paths = (Array.isArray(selected) ? selected : [selected]).slice(0, remaining)
+  uploadingMedia.value = true
+  try {
+    for (const path of paths) {
+      const res = await storageApi.upload<string>(path)
+      if (res.code !== 0 || !res.data) {
+        window.$message.error(res.msg || t('moment.compose.uploadFailed'))
+        continue
       }
-    } catch {
-      window.$message.error(t('moment.compose.loadContactsFailed'))
-    } finally {
-      contactsLoading.value = false
+      mediaList.value.push(res.data)
     }
+  } catch {
+    window.$message.error(t('moment.compose.uploadFailed'))
+  } finally {
+    uploadingMedia.value = false
   }
+}
 
-  const onVisibilitySelect = async (key: string) => {
-    const next = key as MomentVisibleType
-    visibility.value = next
-    if (next !== 'include' && next !== 'exclude') {
-      selectedPeerIds.value = []
-      showContactPicker.value = false
+const removeMedia = (index: number) => {
+  mediaList.value.splice(index, 1)
+}
+
+const onToolClick = (key: string) => {
+  if (key === 'image') pickAndUploadMedia()
+  else if (key === 'topic' && !content.value.includes('#')) content.value += ' #'
+  else window.$message.info(t('moment.compose.tools.todo'))
+}
+
+const buildCreateParam = (): MomentCreateParam => {
+  const param: MomentCreateParam = {
+    textContent: content.value.trim(),
+    visibleType: visibility.value
+  }
+  if (mediaList.value.length > 0) {
+    param.MediaContent = mediaList.value.map((url, index) => ({
+      url,
+      thumbUrl: url,
+      mediaType: 'img',
+      Sort: index + 1
+    }))
+  }
+  if (needsUserPicker.value) {
+    param.visibleUserIds = [...selectedPeerIds.value]
+  }
+  return param
+}
+
+const submit = async () => {
+  if (!canSubmit.value) return
+  submitting.value = true
+  try {
+    const res = await momentApi.create(buildCreateParam())
+    if (res.code !== 0) {
+      window.$message.error(res.msg || t('moment.compose.submitFailed'))
       return
     }
-    if (contacts.value.length === 0) {
-      await fetchContacts()
-    }
-    await nextTick()
-    showContactPicker.value = true
-  }
-
-  const togglePeer = (peerId: string) => {
-    if (selectedPeerIds.value.includes(peerId)) {
-      removePeer(peerId)
-    } else {
-      selectedPeerIds.value.push(peerId)
-    }
-  }
-
-  const removePeer = (peerId: string) => {
-    selectedPeerIds.value = selectedPeerIds.value.filter((id) => id !== peerId)
-  }
-
-  watch(visible, (show) => {
-    if (show && needsUserPicker.value && contacts.value.length === 0) {
-      void fetchContacts()
-    }
-  })
-
-  const pickAndUploadMedia = async () => {
-    const remaining = 9 - mediaList.value.length
-    if (remaining <= 0 || uploadingMedia.value) return
-
-    const selected = await open({
-      multiple: true,
-      title: t('moment.compose.addImage'),
-      filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp'] }]
-    })
-    if (!selected) return
-
-    const paths = (Array.isArray(selected) ? selected : [selected]).slice(0, remaining)
-    uploadingMedia.value = true
-    try {
-      for (const path of paths) {
-        const res = await storageApi.upload<string>(path)
-        if (res.code !== 0 || !res.data) {
-          window.$message.error(res.msg || t('moment.compose.uploadFailed'))
-          continue
-        }
-        mediaList.value.push(res.data)
-      }
-    } catch {
-      window.$message.error(t('moment.compose.uploadFailed'))
-    } finally {
-      uploadingMedia.value = false
-    }
-  }
-
-  const removeMedia = (index: number) => {
-    mediaList.value.splice(index, 1)
-  }
-
-  const onToolClick = (key: string) => {
-    if (key === 'image') pickAndUploadMedia()
-    else if (key === 'topic' && !content.value.includes('#')) content.value += ' #'
-    else window.$message.info(t('moment.compose.tools.todo'))
-  }
-
-  const buildCreateParam = (): MomentCreateParam => {
-    const param: MomentCreateParam = {
-      textContent: content.value.trim(),
-      visibleType: visibility.value
-    }
-    if (mediaList.value.length > 0) {
-      param.MediaContent = mediaList.value.map((url, index) => ({
-        url,
-        thumbUrl: url,
-        mediaType: 'img',
-        Sort: index + 1
-      }))
-    }
-    if (needsUserPicker.value) {
-      param.visibleUserIds = [...selectedPeerIds.value]
-    }
-    return param
-  }
-
-  const submit = async () => {
-    if (!canSubmit.value) return
-    submitting.value = true
-    try {
-      const res = await momentApi.create(buildCreateParam())
-      if (res.code !== 0) {
-        window.$message.error(res.msg || t('moment.compose.submitFailed'))
-        return
-      }
-      window.$message.success(t('moment.compose.successTitle'))
-      visible.value = false
-      emit('success')
-    } catch {
-      window.$message.error(t('moment.compose.submitFailed'))
-    } finally {
-      submitting.value = false
-    }
-  }
-
-  const resetForm = () => {
-    content.value = ''
-    visibility.value = 'all'
-    selectedPeerIds.value = []
-    contactSearch.value = ''
-    showContactPicker.value = false
-    mediaList.value = []
-    uploadingMedia.value = false
+    window.$message.success(t('moment.compose.successTitle'))
+    visible.value = false
+    emit('success')
+  } catch {
+    window.$message.error(t('moment.compose.submitFailed'))
+  } finally {
     submitting.value = false
   }
+}
+
+const resetForm = () => {
+  content.value = ''
+  visibility.value = 'all'
+  selectedPeerIds.value = []
+  contactSearch.value = ''
+  showContactPicker.value = false
+  mediaList.value = []
+  uploadingMedia.value = false
+  submitting.value = false
+}
 </script>
 
 <style scoped lang="scss">

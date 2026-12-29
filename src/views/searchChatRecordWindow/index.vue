@@ -165,259 +165,254 @@
 </template>
 
 <script setup lang="ts">
-  import { useI18n } from 'vue-i18n'
-  import { useDebounceFn } from '@vueuse/core'
-  import Item from '@/components/Message/MessageList/Item/index.vue'
-  import { SceneType } from '@/constants/common'
-  import type { SceneType as SceneTypeValue } from '@/constants/common'
-  import { useMessageBubbleActions } from '@/composables/useMessageBubbleActions'
-  import { useHomeTabStore } from '@/stores/app/homeTab'
-  import { useSearchChatRecordStore } from '@/stores/chat/searchChatRecord'
-  import { useMessageDbStore } from '@/stores/message/messageDb'
-  import { useUserStore } from '@/stores/user/user'
-  import type { MessageSessionSearchHit } from '@/db/message'
-  import type { Message } from '@/types/api/message'
-  import { getHighlightSegments } from '@/utils/common/highlight'
-  import { formatChatRecordDateTime, formatSessionListDate } from '@/utils/common/time'
-  import {
-    closeCurrentWindow,
-    createHomeWinodw,
-    minimizeCurrentWindow,
-    ShowCurrentWindow
-  } from '@/utils/desktop/window'
-  import { getGroupIdFromSessionId, getPeerIdFromUserSession, getSessionSceneType } from '@/utils/message/session'
+import { useI18n } from 'vue-i18n'
+import { useDebounceFn } from '@vueuse/core'
+import Item from '@/components/Message/MessageList/Item/index.vue'
+import { SceneType } from '@/constants/common'
+import type { SceneType as SceneTypeValue } from '@/constants/common'
+import { useMessageBubbleActions } from '@/composables/useMessageBubbleActions'
+import { useHomeTabStore } from '@/stores/app/homeTab'
+import { useSearchChatRecordStore } from '@/stores/chat/searchChatRecord'
+import { useMessageDbStore } from '@/stores/message/messageDb'
+import { useUserStore } from '@/stores/user/user'
+import type { MessageSessionSearchHit } from '@/db/message'
+import type { Message } from '@/types/api/message'
+import { getHighlightSegments } from '@/utils/common/highlight'
+import { formatChatRecordDateTime, formatSessionListDate } from '@/utils/common/time'
+import { closeCurrentWindow, createHomeWinodw, minimizeCurrentWindow, ShowCurrentWindow } from '@/utils/desktop/window'
+import { getGroupIdFromSessionId, getPeerIdFromUserSession, getSessionSceneType } from '@/utils/message/session'
 
-  defineOptions({ name: 'searchChatRecord' })
+defineOptions({ name: 'searchChatRecord' })
 
-  const { t, locale } = useI18n()
-  const messageDbStore = useMessageDbStore()
-  const userStore = useUserStore()
-  const homeTabStore = useHomeTabStore()
-  const searchChatRecordStore = useSearchChatRecordStore()
-  const messageBubbleActions = useMessageBubbleActions()
+const { t, locale } = useI18n()
+const messageDbStore = useMessageDbStore()
+const userStore = useUserStore()
+const homeTabStore = useHomeTabStore()
+const searchChatRecordStore = useSearchChatRecordStore()
+const messageBubbleActions = useMessageBubbleActions()
 
-  const PAGE_SIZE = 20
-  const SCROLL_BOTTOM_THRESHOLD = 48
+const PAGE_SIZE = 20
+const SCROLL_BOTTOM_THRESHOLD = 48
 
-  const keyword = ref('')
-  const searchedKeyword = ref('')
-  const sessions = ref<MessageSessionSearchHit[]>([])
-  const selectedSessionId = ref('')
-  const sessionLoading = ref(false)
-  const messages = ref<Message[]>([])
-  const messagePage = ref(0)
-  const messageHasMore = ref(false)
-  const messageLoading = ref(false)
-  const messageLoadingMore = ref(false)
-  const enteringChat = ref(false)
-  const messageScrollRef = ref<{ scrollTo: (options: { top: number }) => void } | null>(null)
+const keyword = ref('')
+const searchedKeyword = ref('')
+const sessions = ref<MessageSessionSearchHit[]>([])
+const selectedSessionId = ref('')
+const sessionLoading = ref(false)
+const messages = ref<Message[]>([])
+const messagePage = ref(0)
+const messageHasMore = ref(false)
+const messageLoading = ref(false)
+const messageLoadingMore = ref(false)
+const enteringChat = ref(false)
+const messageScrollRef = ref<{ scrollTo: (options: { top: number }) => void } | null>(null)
 
-  let sessionSearchSeq = 0
-  let messageLoadSeq = 0
+let sessionSearchSeq = 0
+let messageLoadSeq = 0
 
-  const currentUserId = computed(() => userStore.authInfo.userId?.trim() || '')
+const currentUserId = computed(() => userStore.authInfo.userId?.trim() || '')
 
-  const selectedSession = computed(() => sessions.value.find((item) => item.sessionId === selectedSessionId.value))
+const selectedSession = computed(() => sessions.value.find((item) => item.sessionId === selectedSessionId.value))
 
-  const showResultPanel = computed(() => sessions.value.length > 0)
+const showResultPanel = computed(() => sessions.value.length > 0)
 
-  const plainContentTypes = new Set(['image', 'video', 'sticker'])
+const plainContentTypes = new Set(['image', 'video', 'sticker'])
 
-  const isPlainContent = (message: Message) => plainContentTypes.has(message.msgType)
+const isPlainContent = (message: Message) => plainContentTypes.has(message.msgType)
 
-  const isSelf = (message: Message) => {
-    const uid = currentUserId.value
-    return !!uid && message.fromId === uid
+const isSelf = (message: Message) => {
+  const uid = currentUserId.value
+  return !!uid && message.fromId === uid
+}
+
+const resolvePeerId = (item: MessageSessionSearchHit) => {
+  const sceneType = (item.sceneType || getSessionSceneType(item.sessionId)) as SceneTypeValue
+  if (sceneType === SceneType.Group) {
+    return getGroupIdFromSessionId(item.sessionId)
+  }
+  return getPeerIdFromUserSession(item.sessionId, currentUserId.value)
+}
+
+const resolveSceneType = (item: MessageSessionSearchHit): SceneTypeValue => {
+  const sceneType = item.sceneType || getSessionSceneType(item.sessionId)
+  return sceneType === SceneType.Group ? SceneType.Group : SceneType.User
+}
+
+const resetMessageScroll = () => {
+  nextTick(() => {
+    messageScrollRef.value?.scrollTo({ top: 0 })
+  })
+}
+
+const clearDetail = () => {
+  selectedSessionId.value = ''
+  messages.value = []
+  messagePage.value = 0
+  messageHasMore.value = false
+}
+
+const runSessionSearch = (value: string) => {
+  const trimmed = value.trim()
+  const seq = ++sessionSearchSeq
+
+  if (!trimmed) {
+    searchedKeyword.value = ''
+    sessions.value = []
+    clearDetail()
+    sessionLoading.value = false
+    return
   }
 
-  const resolvePeerId = (item: MessageSessionSearchHit) => {
-    const sceneType = (item.sceneType || getSessionSceneType(item.sessionId)) as SceneTypeValue
-    if (sceneType === SceneType.Group) {
-      return getGroupIdFromSessionId(item.sessionId)
-    }
-    return getPeerIdFromUserSession(item.sessionId, currentUserId.value)
-  }
+  sessionLoading.value = true
+  searchedKeyword.value = trimmed
+  clearDetail()
 
-  const resolveSceneType = (item: MessageSessionSearchHit): SceneTypeValue => {
-    const sceneType = item.sceneType || getSessionSceneType(item.sessionId)
-    return sceneType === SceneType.Group ? SceneType.Group : SceneType.User
-  }
-
-  const resetMessageScroll = () => {
-    nextTick(() => {
-      messageScrollRef.value?.scrollTo({ top: 0 })
+  messageDbStore
+    .searchSessionsByKeyword(trimmed)
+    .then((result) => {
+      if (seq !== sessionSearchSeq) return
+      sessions.value = result
     })
-  }
+    .finally(() => {
+      if (seq !== sessionSearchSeq) return
+      sessionLoading.value = false
+    })
+}
 
-  const clearDetail = () => {
-    selectedSessionId.value = ''
-    messages.value = []
+const debouncedSearch = useDebounceFn((value: string) => {
+  runSessionSearch(value)
+}, 200)
+
+const loadMessages = (sessionId: string, reset = true) => {
+  const kw = searchedKeyword.value
+  if (!sessionId || !kw) return
+
+  const seq = ++messageLoadSeq
+  if (reset) {
     messagePage.value = 0
     messageHasMore.value = false
+    messageLoading.value = true
   }
 
-  const runSessionSearch = (value: string) => {
-    const trimmed = value.trim()
-    const seq = ++sessionSearchSeq
-
-    if (!trimmed) {
-      searchedKeyword.value = ''
-      sessions.value = []
-      clearDetail()
-      sessionLoading.value = false
-      return
-    }
-
-    sessionLoading.value = true
-    searchedKeyword.value = trimmed
-    clearDetail()
-
-    messageDbStore
-      .searchSessionsByKeyword(trimmed)
-      .then((result) => {
-        if (seq !== sessionSearchSeq) return
-        sessions.value = result
-      })
-      .finally(() => {
-        if (seq !== sessionSearchSeq) return
-        sessionLoading.value = false
-      })
-  }
-
-  const debouncedSearch = useDebounceFn((value: string) => {
-    runSessionSearch(value)
-  }, 200)
-
-  const loadMessages = (sessionId: string, reset = true) => {
-    const kw = searchedKeyword.value
-    if (!sessionId || !kw) return
-
-    const seq = ++messageLoadSeq
-    if (reset) {
-      messagePage.value = 0
-      messageHasMore.value = false
-      messageLoading.value = true
-    }
-
-    messageDbStore
-      .loadMessagesFromDb(sessionId, 1, PAGE_SIZE, undefined, undefined, kw)
-      .then((result) => {
-        if (seq !== messageLoadSeq) return
-        messages.value = result.records
-        messagePage.value = result.page
-        messageHasMore.value = result.hasMore
-        if (reset) resetMessageScroll()
-      })
-      .finally(() => {
-        if (seq !== messageLoadSeq) return
-        messageLoading.value = false
-      })
-  }
-
-  const loadMoreMessages = () => {
-    const sessionId = selectedSessionId.value
-    const kw = searchedKeyword.value
-    if (!sessionId || !kw || messageLoading.value || messageLoadingMore.value || !messageHasMore.value) return
-
-    messageLoadingMore.value = true
-    messageDbStore
-      .loadMessagesFromDb(sessionId, messagePage.value + 1, PAGE_SIZE, undefined, undefined, kw)
-      .then((result) => {
-        messages.value.push(...result.records)
-        messagePage.value = result.page
-        messageHasMore.value = result.hasMore
-      })
-      .finally(() => {
-        messageLoadingMore.value = false
-      })
-  }
-
-  const onMessageScroll = (e: Event) => {
-    const target = e.target
-    if (!(target instanceof HTMLElement)) return
-    const distance = target.scrollHeight - target.scrollTop - target.clientHeight
-    if (distance <= SCROLL_BOTTOM_THRESHOLD) {
-      loadMoreMessages()
-    }
-  }
-
-  const onSelectSession = (item: MessageSessionSearchHit) => {
-    selectedSessionId.value = item.sessionId
-    loadMessages(item.sessionId, true)
-  }
-
-  const refreshSelectedSessionCount = () => {
-    const kw = searchedKeyword.value
-    if (!kw) return
-    messageDbStore.searchSessionsByKeyword(kw).then((result) => {
-      sessions.value = result
-      if (!result.some((item) => item.sessionId === selectedSessionId.value)) {
-        clearDetail()
-      }
+  messageDbStore
+    .loadMessagesFromDb(sessionId, 1, PAGE_SIZE, undefined, undefined, kw)
+    .then((result) => {
+      if (seq !== messageLoadSeq) return
+      messages.value = result.records
+      messagePage.value = result.page
+      messageHasMore.value = result.hasMore
+      if (reset) resetMessageScroll()
     })
-  }
-
-  const onForwardMessage = (message: Message) => {
-    messageBubbleActions.forwardMessage(message)
-  }
-
-  const onDeleteMessage = (message: Message) => {
-    messageBubbleActions.deleteMessage(message, {
-      onBeforeDelete: (deletedMessage) => {
-        messages.value = messages.value.filter((item) => item.id !== deletedMessage.id)
-      },
-      onDeleted: () => {
-        refreshSelectedSessionCount()
-      }
+    .finally(() => {
+      if (seq !== messageLoadSeq) return
+      messageLoading.value = false
     })
+}
+
+const loadMoreMessages = () => {
+  const sessionId = selectedSessionId.value
+  const kw = searchedKeyword.value
+  if (!sessionId || !kw || messageLoading.value || messageLoadingMore.value || !messageHasMore.value) return
+
+  messageLoadingMore.value = true
+  messageDbStore
+    .loadMessagesFromDb(sessionId, messagePage.value + 1, PAGE_SIZE, undefined, undefined, kw)
+    .then((result) => {
+      messages.value.push(...result.records)
+      messagePage.value = result.page
+      messageHasMore.value = result.hasMore
+    })
+    .finally(() => {
+      messageLoadingMore.value = false
+    })
+}
+
+const onMessageScroll = (e: Event) => {
+  const target = e.target
+  if (!(target instanceof HTMLElement)) return
+  const distance = target.scrollHeight - target.scrollTop - target.clientHeight
+  if (distance <= SCROLL_BOTTOM_THRESHOLD) {
+    loadMoreMessages()
   }
+}
 
-  const onEnterChat = () => {
-    const session = selectedSession.value
-    if (!session || enteringChat.value) return
-    const peerId = resolvePeerId(session)
-    if (!peerId) return
+const onSelectSession = (item: MessageSessionSearchHit) => {
+  selectedSessionId.value = item.sessionId
+  loadMessages(item.sessionId, true)
+}
 
-    enteringChat.value = true
-    const sceneType = resolveSceneType(session)
-    createHomeWinodw()
-      .then(() => homeTabStore.openMessageWithPeer(peerId, sceneType).then((): void => {}))
-      .finally(() => {
-        enteringChat.value = false
-      })
-  }
-
-  watch(keyword, (value) => {
-    if (!value.trim()) {
-      sessionSearchSeq += 1
-      searchedKeyword.value = ''
-      sessions.value = []
+const refreshSelectedSessionCount = () => {
+  const kw = searchedKeyword.value
+  if (!kw) return
+  messageDbStore.searchSessionsByKeyword(kw).then((result) => {
+    sessions.value = result
+    if (!result.some((item) => item.sessionId === selectedSessionId.value)) {
       clearDetail()
-      sessionLoading.value = false
-      return
     }
-    debouncedSearch(value)
   })
+}
 
-  watch(
-    () => searchChatRecordStore.keyword,
-    (kw) => {
-      const trimmed = kw.trim()
-      if (!trimmed) return
-      if (keyword.value === trimmed) {
-        if (searchedKeyword.value !== trimmed) {
-          runSessionSearch(trimmed)
-        }
-        return
-      }
-      keyword.value = trimmed
+const onForwardMessage = (message: Message) => {
+  messageBubbleActions.forwardMessage(message)
+}
+
+const onDeleteMessage = (message: Message) => {
+  messageBubbleActions.deleteMessage(message, {
+    onBeforeDelete: (deletedMessage) => {
+      messages.value = messages.value.filter((item) => item.id !== deletedMessage.id)
     },
-    { immediate: true }
-  )
-
-  onMounted(() => {
-    ShowCurrentWindow()
+    onDeleted: () => {
+      refreshSelectedSessionCount()
+    }
   })
+}
+
+const onEnterChat = () => {
+  const session = selectedSession.value
+  if (!session || enteringChat.value) return
+  const peerId = resolvePeerId(session)
+  if (!peerId) return
+
+  enteringChat.value = true
+  const sceneType = resolveSceneType(session)
+  createHomeWinodw()
+    .then(() => homeTabStore.openMessageWithPeer(peerId, sceneType).then((): void => {}))
+    .finally(() => {
+      enteringChat.value = false
+    })
+}
+
+watch(keyword, (value) => {
+  if (!value.trim()) {
+    sessionSearchSeq += 1
+    searchedKeyword.value = ''
+    sessions.value = []
+    clearDetail()
+    sessionLoading.value = false
+    return
+  }
+  debouncedSearch(value)
+})
+
+watch(
+  () => searchChatRecordStore.keyword,
+  (kw) => {
+    const trimmed = kw.trim()
+    if (!trimmed) return
+    if (keyword.value === trimmed) {
+      if (searchedKeyword.value !== trimmed) {
+        runSessionSearch(trimmed)
+      }
+      return
+    }
+    keyword.value = trimmed
+  },
+  { immediate: true }
+)
+
+onMounted(() => {
+  ShowCurrentWindow()
+})
 </script>
 
 <style scoped lang="scss">

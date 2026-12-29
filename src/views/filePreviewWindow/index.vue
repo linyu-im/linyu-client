@@ -91,164 +91,164 @@
 </template>
 
 <script setup lang="ts">
-  import '@vue-office/docx/lib/index.css'
-  import '@vue-office/excel/lib/index.css'
-  import hljs from 'highlight.js/lib/common'
-  import MarkdownIt from 'markdown-it'
-  import { useI18n } from 'vue-i18n'
-  import { useRoute } from 'vue-router'
-  import {
-    closeCurrentWindow,
-    minimizeCurrentWindow,
-    restoreOrMaximizeCurrentWindow,
-    ShowCurrentWindow
-  } from '@/utils/desktop/window'
-  import { getDriveListFileIconUrl } from '@/utils/file/fileIcon'
-  import {
-    formatPreviewLimit,
-    isFilePreviewTooLarge,
-    normalizeFileExtension,
-    resolveFilePreviewConfig
-  } from '@/utils/file/filePreview'
-  import { BinarySizeLimitError, fetchBinaryWithLimit } from '@/utils/network/http'
+import '@vue-office/docx/lib/index.css'
+import '@vue-office/excel/lib/index.css'
+import hljs from 'highlight.js/lib/common'
+import MarkdownIt from 'markdown-it'
+import { useI18n } from 'vue-i18n'
+import { useRoute } from 'vue-router'
+import {
+  closeCurrentWindow,
+  minimizeCurrentWindow,
+  restoreOrMaximizeCurrentWindow,
+  ShowCurrentWindow
+} from '@/utils/desktop/window'
+import { getDriveListFileIconUrl } from '@/utils/file/fileIcon'
+import {
+  formatPreviewLimit,
+  isFilePreviewTooLarge,
+  normalizeFileExtension,
+  resolveFilePreviewConfig
+} from '@/utils/file/filePreview'
+import { BinarySizeLimitError, fetchBinaryWithLimit } from '@/utils/network/http'
 
-  type PreviewState = 'loading' | 'ready' | 'unsupported' | 'too-large' | 'failed'
+type PreviewState = 'loading' | 'ready' | 'unsupported' | 'too-large' | 'failed'
 
-  const VueOfficeDocx = defineAsyncComponent(() => import('@vue-office/docx'))
-  const VueOfficeExcel = defineAsyncComponent(() => import('@vue-office/excel'))
-  const VueOfficePdf = defineAsyncComponent(() => import('@vue-office/pdf'))
+const VueOfficeDocx = defineAsyncComponent(() => import('@vue-office/docx'))
+const VueOfficeExcel = defineAsyncComponent(() => import('@vue-office/excel'))
+const VueOfficePdf = defineAsyncComponent(() => import('@vue-office/pdf'))
 
-  const { t } = useI18n()
-  const route = useRoute()
-  const isMaximized = ref(false)
-  const state = ref<PreviewState>('loading')
-  const loadProgress = ref(0)
-  const sourceBuffer = shallowRef<ArrayBuffer | null>(null)
-  const objectUrl = ref('')
-  const textContent = ref('')
+const { t } = useI18n()
+const route = useRoute()
+const isMaximized = ref(false)
+const state = ref<PreviewState>('loading')
+const loadProgress = ref(0)
+const sourceBuffer = shallowRef<ArrayBuffer | null>(null)
+const objectUrl = ref('')
+const textContent = ref('')
 
-  const readQuery = (value: unknown) => {
-    if (Array.isArray(value)) return String(value[0] ?? '')
-    return typeof value === 'string' ? value : ''
+const readQuery = (value: unknown) => {
+  if (Array.isArray(value)) return String(value[0] ?? '')
+  return typeof value === 'string' ? value : ''
+}
+
+const sourceUrl = computed(() => readQuery(route.query.url))
+const fileType = computed(() => readQuery(route.query.type))
+const fileName = computed(() => readQuery(route.query.name) || `${t('filePreview.title')}.${fileType.value}`)
+const fileSize = computed(() => Number(readQuery(route.query.size)) || 0)
+const config = computed(() => resolveFilePreviewConfig(fileName.value, fileType.value))
+const extension = computed(() => normalizeFileExtension(fileName.value, fileType.value))
+const unsupportedHint = computed(() =>
+  extension.value === 'doc' ? t('filePreview.legacyWordHint') : t('filePreview.unsupportedHint')
+)
+const fileIconSrc = computed(() => getDriveListFileIconUrl(fileName.value))
+
+const escapeHtml = (value: string) =>
+  value.replace(/[&<>"']/g, (character) => {
+    const entities: Record<string, string> = {
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#039;'
+    }
+    return entities[character]
+  })
+
+const highlightText = (value: string, language: string) => {
+  const normalizedLanguage = language === 'yml' ? 'yaml' : language
+  if (!normalizedLanguage || !hljs.getLanguage(normalizedLanguage)) return escapeHtml(value)
+  return hljs.highlight(value, { language: normalizedLanguage, ignoreIllegals: true }).value
+}
+
+const markdown = new MarkdownIt({
+  html: false,
+  linkify: true,
+  breaks: true,
+  highlight: (code, language) => highlightText(code, language)
+})
+
+const originalLinkOpen =
+  markdown.renderer.rules.link_open ??
+  ((tokens, index, options, _env, self) => self.renderToken(tokens, index, options))
+markdown.renderer.rules.link_open = (tokens, index, options, env, self) => {
+  tokens[index].attrSet('target', '_blank')
+  tokens[index].attrSet('rel', 'noreferrer noopener')
+  return originalLinkOpen(tokens, index, options, env, self)
+}
+
+const renderedMarkdown = computed(() => markdown.render(textContent.value))
+const renderedText = computed(() => highlightText(textContent.value, config.value?.extension ?? ''))
+
+const releaseObjectUrl = () => {
+  if (!objectUrl.value) return
+  URL.revokeObjectURL(objectUrl.value)
+  objectUrl.value = ''
+}
+
+const decodeText = (buffer: ArrayBuffer, extension: string) => {
+  const decoded = new TextDecoder('utf-8').decode(buffer).replace(/^\uFEFF/, '')
+  if (extension !== 'json') return decoded
+  try {
+    return JSON.stringify(JSON.parse(decoded), null, 2)
+  } catch {
+    return decoded
+  }
+}
+
+const usePreviewBuffer = (buffer: ArrayBuffer) => {
+  const currentConfig = config.value
+  if (!currentConfig) return
+  if (currentConfig.kind === 'text' || currentConfig.kind === 'markdown') {
+    textContent.value = decodeText(buffer, currentConfig.extension)
+  } else if (currentConfig.kind === 'word' || currentConfig.kind === 'sheet' || currentConfig.kind === 'pdf') {
+    sourceBuffer.value = buffer
+  } else {
+    objectUrl.value = URL.createObjectURL(new Blob([buffer], { type: currentConfig.mimeType }))
+  }
+}
+
+const loadPreview = () => {
+  releaseObjectUrl()
+  sourceBuffer.value = null
+  textContent.value = ''
+  loadProgress.value = 0
+
+  const currentConfig = config.value
+  if (!sourceUrl.value || !currentConfig) {
+    state.value = 'unsupported'
+    return
+  }
+  if (isFilePreviewTooLarge(fileSize.value, currentConfig)) {
+    state.value = 'too-large'
+    return
   }
 
-  const sourceUrl = computed(() => readQuery(route.query.url))
-  const fileType = computed(() => readQuery(route.query.type))
-  const fileName = computed(() => readQuery(route.query.name) || `${t('filePreview.title')}.${fileType.value}`)
-  const fileSize = computed(() => Number(readQuery(route.query.size)) || 0)
-  const config = computed(() => resolveFilePreviewConfig(fileName.value, fileType.value))
-  const extension = computed(() => normalizeFileExtension(fileName.value, fileType.value))
-  const unsupportedHint = computed(() =>
-    extension.value === 'doc' ? t('filePreview.legacyWordHint') : t('filePreview.unsupportedHint')
-  )
-  const fileIconSrc = computed(() => getDriveListFileIconUrl(fileName.value))
-
-  const escapeHtml = (value: string) =>
-    value.replace(/[&<>"']/g, (character) => {
-      const entities: Record<string, string> = {
-        '&': '&amp;',
-        '<': '&lt;',
-        '>': '&gt;',
-        '"': '&quot;',
-        "'": '&#039;'
-      }
-      return entities[character]
+  state.value = 'loading'
+  fetchBinaryWithLimit(sourceUrl.value, currentConfig.maxBytes, (progress) => {
+    loadProgress.value = progress
+  })
+    .then((buffer) => {
+      usePreviewBuffer(buffer)
+      state.value = 'ready'
     })
-
-  const highlightText = (value: string, language: string) => {
-    const normalizedLanguage = language === 'yml' ? 'yaml' : language
-    if (!normalizedLanguage || !hljs.getLanguage(normalizedLanguage)) return escapeHtml(value)
-    return hljs.highlight(value, { language: normalizedLanguage, ignoreIllegals: true }).value
-  }
-
-  const markdown = new MarkdownIt({
-    html: false,
-    linkify: true,
-    breaks: true,
-    highlight: (code, language) => highlightText(code, language)
-  })
-
-  const originalLinkOpen =
-    markdown.renderer.rules.link_open ??
-    ((tokens, index, options, _env, self) => self.renderToken(tokens, index, options))
-  markdown.renderer.rules.link_open = (tokens, index, options, env, self) => {
-    tokens[index].attrSet('target', '_blank')
-    tokens[index].attrSet('rel', 'noreferrer noopener')
-    return originalLinkOpen(tokens, index, options, env, self)
-  }
-
-  const renderedMarkdown = computed(() => markdown.render(textContent.value))
-  const renderedText = computed(() => highlightText(textContent.value, config.value?.extension ?? ''))
-
-  const releaseObjectUrl = () => {
-    if (!objectUrl.value) return
-    URL.revokeObjectURL(objectUrl.value)
-    objectUrl.value = ''
-  }
-
-  const decodeText = (buffer: ArrayBuffer, extension: string) => {
-    const decoded = new TextDecoder('utf-8').decode(buffer).replace(/^\uFEFF/, '')
-    if (extension !== 'json') return decoded
-    try {
-      return JSON.stringify(JSON.parse(decoded), null, 2)
-    } catch {
-      return decoded
-    }
-  }
-
-  const usePreviewBuffer = (buffer: ArrayBuffer) => {
-    const currentConfig = config.value
-    if (!currentConfig) return
-    if (currentConfig.kind === 'text' || currentConfig.kind === 'markdown') {
-      textContent.value = decodeText(buffer, currentConfig.extension)
-    } else if (currentConfig.kind === 'word' || currentConfig.kind === 'sheet' || currentConfig.kind === 'pdf') {
-      sourceBuffer.value = buffer
-    } else {
-      objectUrl.value = URL.createObjectURL(new Blob([buffer], { type: currentConfig.mimeType }))
-    }
-  }
-
-  const loadPreview = () => {
-    releaseObjectUrl()
-    sourceBuffer.value = null
-    textContent.value = ''
-    loadProgress.value = 0
-
-    const currentConfig = config.value
-    if (!sourceUrl.value || !currentConfig) {
-      state.value = 'unsupported'
-      return
-    }
-    if (isFilePreviewTooLarge(fileSize.value, currentConfig)) {
-      state.value = 'too-large'
-      return
-    }
-
-    state.value = 'loading'
-    fetchBinaryWithLimit(sourceUrl.value, currentConfig.maxBytes, (progress) => {
-      loadProgress.value = progress
+    .catch((error: unknown) => {
+      state.value = error instanceof BinarySizeLimitError ? 'too-large' : 'failed'
     })
-      .then((buffer) => {
-        usePreviewBuffer(buffer)
-        state.value = 'ready'
-      })
-      .catch((error: unknown) => {
-        state.value = error instanceof BinarySizeLimitError ? 'too-large' : 'failed'
-      })
-  }
+}
 
-  const onOfficeError = () => {
-    state.value = 'failed'
-  }
+const onOfficeError = () => {
+  state.value = 'failed'
+}
 
-  onMounted(() => {
-    ShowCurrentWindow()
-    loadPreview()
-  })
+onMounted(() => {
+  ShowCurrentWindow()
+  loadPreview()
+})
 
-  onBeforeUnmount(() => {
-    releaseObjectUrl()
-  })
+onBeforeUnmount(() => {
+  releaseObjectUrl()
+})
 </script>
 
 <style scoped lang="scss">

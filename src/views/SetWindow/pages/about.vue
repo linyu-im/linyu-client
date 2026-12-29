@@ -44,71 +44,71 @@
 </template>
 
 <script setup lang="ts">
-  import { storeToRefs } from 'pinia'
-  import { useI18n } from 'vue-i18n'
-  import SettingCard from '@/components/Set/SettingCard.vue'
-  import SettingRow from '@/components/Set/SettingRow.vue'
-  import UpdateModal from '@/components/Modal/UpdateModal.vue'
-  import { GITHUB_REPO_URL, OFFICIAL_WEBSITE_URL, PRIVACY_POLICY_URL, TERMS_OF_SERVICE_URL } from '@/constants/network'
-  import { useAppUpdateStore } from '@/stores/app/appUpdate'
-  import { getAppVersion } from '@/utils/app/version'
-  import { openUrl } from '@/utils/desktop/open'
-  import { createFeedbackWinodw } from '@/utils/desktop/window'
+import { storeToRefs } from 'pinia'
+import { useI18n } from 'vue-i18n'
+import SettingCard from '@/components/Set/SettingCard.vue'
+import SettingRow from '@/components/Set/SettingRow.vue'
+import UpdateModal from '@/components/Modal/UpdateModal.vue'
+import { GITHUB_REPO_URL, OFFICIAL_WEBSITE_URL, PRIVACY_POLICY_URL, TERMS_OF_SERVICE_URL } from '@/constants/network'
+import { useAppUpdateStore } from '@/stores/app/appUpdate'
+import { getAppVersion } from '@/utils/app/version'
+import { openUrl } from '@/utils/desktop/open'
+import { createFeedbackWinodw } from '@/utils/desktop/window'
 
-  const { t } = useI18n()
-  const appUpdateStore = useAppUpdateStore()
-  const { needUpdate, needForce } = storeToRefs(appUpdateStore)
+const { t } = useI18n()
+const appUpdateStore = useAppUpdateStore()
+const { needUpdate, needForce } = storeToRefs(appUpdateStore)
 
-  const appVersion = ref('')
-  const showUpdateModal = ref(false)
-  const checking = ref(false)
-  const hasUpdateBadge = computed(() => needUpdate.value || needForce.value)
+const appVersion = ref('')
+const showUpdateModal = ref(false)
+const checking = ref(false)
+const hasUpdateBadge = computed(() => needUpdate.value || needForce.value)
 
-  const onCheckUpdate = () => {
-    if (checking.value) return
-    checking.value = true
-    appUpdateStore
-      .check()
-      .then((info) => {
-        if (info.needUpdate || info.needForce) {
-          showUpdateModal.value = true
-        } else {
-          window.$message?.success(t('update.latest'))
-        }
-      })
-      .catch(() => {
-        window.$message?.error(t('update.checkFailed'))
-      })
-      .finally(() => {
-        checking.value = false
-      })
-  }
-
-  const onOpenWebsite = () => {
-    void openUrl(OFFICIAL_WEBSITE_URL)
-  }
-
-  const onOpenGithub = () => {
-    void openUrl(GITHUB_REPO_URL)
-  }
-
-  const onOpenTerms = () => {
-    void openUrl(TERMS_OF_SERVICE_URL)
-  }
-
-  const onOpenPrivacy = () => {
-    void openUrl(PRIVACY_POLICY_URL)
-  }
-
-  const onOpenFeedback = () => {
-    void createFeedbackWinodw()
-  }
-
-  onMounted(() => {
-    getAppVersion().then((version) => {
-      appVersion.value = version
+const onCheckUpdate = () => {
+  if (checking.value) return
+  checking.value = true
+  appUpdateStore
+    .check()
+    .then((info) => {
+      if (info.needUpdate || info.needForce) {
+        showUpdateModal.value = true
+      } else {
+        window.$message?.success(t('update.latest'))
+      }
     })
+    .catch(() => {
+      window.$message?.error(t('update.checkFailed'))
+    })
+    .finally(() => {
+      checking.value = false
+    })
+}
+
+const onOpenWebsite = () => {
+  void openUrl(OFFICIAL_WEBSITE_URL)
+}
+
+const onOpenGithub = () => {
+  void openUrl(GITHUB_REPO_URL)
+}
+
+const onOpenTerms = () => {
+  void openUrl(TERMS_OF_SERVICE_URL)
+}
+
+const onOpenPrivacy = () => {
+  void openUrl(PRIVACY_POLICY_URL)
+}
+
+const onOpenFeedback = () => {
+  void createFeedbackWinodw()
+}
+
+onMounted(() => {
+  getAppVersion().then((version) => {
+    appVersion.value = version
   })
+})
 </script>
 
 <style scoped lang="scss">

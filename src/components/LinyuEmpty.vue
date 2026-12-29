@@ -6,14 +6,14 @@
   </div>
 </template>
 <script setup lang="ts">
-  interface Props {
-    size?: number
-  }
-  const props = withDefaults(defineProps<Props>(), {
-    size: 100
-  })
+interface Props {
+  size?: number
+}
+const props = withDefaults(defineProps<Props>(), {
+  size: 100
+})
 
-  const sizePx = computed(() => `${props.size}px`)
+const sizePx = computed(() => `${props.size}px`)
 </script>
 
 <style scoped lang="scss">

@@ -185,173 +185,172 @@
 </template>
 
 <script setup lang="ts">
-  defineOptions({ name: 'contacts' })
-  import ContactsSearchPopover from '@/components/Contacts/ContactsSearchPopover.vue'
-  import ContactsEnterpriseProfile from '@/components/Contacts/detail/ContactsEnterpriseProfile.vue'
-  import ContactsFriendProfile from '@/components/Contacts/detail/ContactsFriendProfile.vue'
-  import ContactsGroupNotice from '@/components/Contacts/detail/ContactsGroupNotice.vue'
-  import ContactsGroupProfile from '@/components/Contacts/detail/ContactsGroupProfile.vue'
-  import ContactsNewFriend from '@/components/Contacts/detail/ContactsNewFriend.vue'
-  import CreateGroupModal from '@/components/Modal/CreateGroupModal.vue'
-  import { UserBadgeCode } from '@/constants/userBadge'
-  import { useHomeNavBadgeStore } from '@/stores/app/homeNavBadge'
-  import { useHomeTabStore } from '@/stores/app/homeTab'
-  import { useContactsStore } from '@/stores/user/contacts'
-  import type { Contact, ContactsMenuView } from '@/types/api/contacts'
-  import { getNameInitial } from '@/utils/common/pinyin'
-  import { createAddContactsWindow } from '@/utils/desktop/window'
-  import { useI18n } from 'vue-i18n'
+defineOptions({ name: 'contacts' })
+import ContactsSearchPopover from '@/components/Contacts/ContactsSearchPopover.vue'
+import ContactsEnterpriseProfile from '@/components/Contacts/detail/ContactsEnterpriseProfile.vue'
+import ContactsFriendProfile from '@/components/Contacts/detail/ContactsFriendProfile.vue'
+import ContactsGroupNotice from '@/components/Contacts/detail/ContactsGroupNotice.vue'
+import ContactsGroupProfile from '@/components/Contacts/detail/ContactsGroupProfile.vue'
+import ContactsNewFriend from '@/components/Contacts/detail/ContactsNewFriend.vue'
+import CreateGroupModal from '@/components/Modal/CreateGroupModal.vue'
+import { UserBadgeCode } from '@/constants/userBadge'
+import { useHomeNavBadgeStore } from '@/stores/app/homeNavBadge'
+import { useHomeTabStore } from '@/stores/app/homeTab'
+import { useContactsStore } from '@/stores/user/contacts'
+import type { Contact, ContactsMenuView } from '@/types/api/contacts'
+import { getNameInitial } from '@/utils/common/pinyin'
+import { createAddContactsWindow } from '@/utils/desktop/window'
+import { useI18n } from 'vue-i18n'
 
-  type GroupKey = 'enterprise' | 'group' | 'friend'
-  type FriendGroup = { letter: string; items: Contact[] }
+type GroupKey = 'enterprise' | 'group' | 'friend'
+type FriendGroup = { letter: string; items: Contact[] }
 
-  const { t } = useI18n()
-  const homeTabStore = useHomeTabStore()
-  const homeNavBadgeStore = useHomeNavBadgeStore()
-  const contactsStore = useContactsStore()
+const { t } = useI18n()
+const homeTabStore = useHomeTabStore()
+const homeNavBadgeStore = useHomeNavBadgeStore()
+const contactsStore = useContactsStore()
 
-  const showCreateGroupModal = ref(false)
-  const selectedId = ref('')
-  const expandedGroups = ref<Record<GroupKey, boolean>>({
-    enterprise: false,
-    group: false,
-    friend: true
-  })
+const showCreateGroupModal = ref(false)
+const selectedId = ref('')
+const expandedGroups = ref<Record<GroupKey, boolean>>({
+  enterprise: false,
+  group: false,
+  friend: true
+})
 
-  const addMenuOptions = computed(() => [
-    { label: () => t('message.addMenu.addContact'), key: 'addContact' },
-    { label: () => t('message.addMenu.createGroup'), key: 'createGroup' }
-  ])
+const addMenuOptions = computed(() => [
+  { label: () => t('message.addMenu.addContact'), key: 'addContact' },
+  { label: () => t('message.addMenu.createGroup'), key: 'createGroup' }
+])
 
-  const onAddMenuSelect = (key: string) => {
-    switch (key) {
-      case 'addContact':
-        createAddContactsWindow()
-        break
-      case 'createGroup':
-        showCreateGroupModal.value = true
-        break
-    }
+const onAddMenuSelect = (key: string) => {
+  switch (key) {
+    case 'addContact':
+      createAddContactsWindow()
+      break
+    case 'createGroup':
+      showCreateGroupModal.value = true
+      break
   }
+}
 
-  const getContactDisplayName = (contact: Contact) => contact.remark || contact.username
+const getContactDisplayName = (contact: Contact) => contact.remark || contact.username
 
-  const zhPinyinCollator = new Intl.Collator('zh-Hans-CN-u-co-pinyin')
+const zhPinyinCollator = new Intl.Collator('zh-Hans-CN-u-co-pinyin')
 
-  const friendGroups = computed<FriendGroup[]>(() => {
-    const sorted = [...contactsStore.friendList].sort((a, b) =>
-      zhPinyinCollator.compare(getContactDisplayName(a), getContactDisplayName(b))
-    )
-    const groups = new Map<string, Contact[]>()
-    for (const contact of sorted) {
-      const letter = getNameInitial(getContactDisplayName(contact))
-      const current = groups.get(letter) ?? []
-      current.push(contact)
-      groups.set(letter, current)
-    }
-    return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([letter, items]) => ({ letter, items }))
-  })
-
-  const MENU_BADGE_CODE: Record<string, string> = {
-    'new-friend': UserBadgeCode.NewFriend,
-    'group-notice': UserBadgeCode.GroupNotion
-  }
-
-  const newFriendBadgeCount = computed(
-    () => homeNavBadgeStore.contactsBadges.find((item) => item.badgeCode === UserBadgeCode.NewFriend)?.unreadCount ?? 0
+const friendGroups = computed<FriendGroup[]>(() => {
+  const sorted = [...contactsStore.friendList].sort((a, b) =>
+    zhPinyinCollator.compare(getContactDisplayName(a), getContactDisplayName(b))
   )
-  const groupNoticeBadgeCount = computed(
-    () =>
-      homeNavBadgeStore.contactsBadges.find((item) => item.badgeCode === UserBadgeCode.GroupNotion)?.unreadCount ?? 0
-  )
+  const groups = new Map<string, Contact[]>()
+  for (const contact of sorted) {
+    const letter = getNameInitial(getContactDisplayName(contact))
+    const current = groups.get(letter) ?? []
+    current.push(contact)
+    groups.set(letter, current)
+  }
+  return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([letter, items]) => ({ letter, items }))
+})
 
-  const fetchBadgeList = () => {
-    homeNavBadgeStore.refreshContactsBadges().then((ok) => {
-      if (!ok) return
-      const activeBadgeCode = MENU_BADGE_CODE[selectedId.value]
-      if (activeBadgeCode) homeNavBadgeStore.clearContactsBadge(activeBadgeCode)
-    })
+const MENU_BADGE_CODE: Record<string, string> = {
+  'new-friend': UserBadgeCode.NewFriend,
+  'group-notice': UserBadgeCode.GroupNotion
+}
+
+const newFriendBadgeCount = computed(
+  () => homeNavBadgeStore.contactsBadges.find((item) => item.badgeCode === UserBadgeCode.NewFriend)?.unreadCount ?? 0
+)
+const groupNoticeBadgeCount = computed(
+  () => homeNavBadgeStore.contactsBadges.find((item) => item.badgeCode === UserBadgeCode.GroupNotion)?.unreadCount ?? 0
+)
+
+const fetchBadgeList = () => {
+  homeNavBadgeStore.refreshContactsBadges().then((ok) => {
+    if (!ok) return
+    const activeBadgeCode = MENU_BADGE_CODE[selectedId.value]
+    if (activeBadgeCode) homeNavBadgeStore.clearContactsBadge(activeBadgeCode)
+  })
+}
+
+onActivated(() => {
+  contactsStore.fetchAll()
+  fetchBadgeList()
+})
+
+onMounted(() => {
+  contactsStore.fetchAll()
+  fetchBadgeList()
+})
+
+const activeGroup = computed(() => contactsStore.groupList.find((item) => item.id === selectedId.value))
+const activeEnterprise = computed(() => contactsStore.enterpriseList.find((item) => item.id === selectedId.value))
+
+const activeContact = computed(() => contactsStore.friendList.find((item) => item.id === selectedId.value))
+
+const activeFriendUserId = computed(() => activeContact.value?.peerId ?? '')
+
+const activeView = computed<ContactsMenuView>(() => {
+  if (!selectedId.value) return 'empty'
+  if (selectedId.value === 'new-friend') return 'newFriend'
+  if (selectedId.value === 'group-notice') return 'groupNotice'
+  if (activeFriendUserId.value) return 'friendProfile'
+  if (activeGroup.value) return 'groupProfile'
+  if (activeEnterprise.value) return 'enterpriseProfile'
+  return 'empty'
+})
+
+const onSelect = (id: string) => {
+  selectedId.value = id
+  const badgeCode = MENU_BADGE_CODE[id]
+  if (badgeCode) homeNavBadgeStore.clearContactsBadge(badgeCode)
+}
+
+const onFriendRemarkUpdated = (payload: { peerId: string; remark: string }) => {
+  const contact = contactsStore.friendList.find((item) => item.peerId === payload.peerId)
+  if (contact) contact.remark = payload.remark
+}
+
+const onGroupRemarkUpdated = (payload: { peerId: string; remark: string }) => {
+  contactsStore.patchContactRemark(payload.peerId, payload.remark)
+}
+
+const toggleGroup = (group: GroupKey) => {
+  expandedGroups.value[group] = !expandedGroups.value[group]
+}
+
+const applyContactsPayload = () => {
+  const payload = homeTabStore.consumeTabPayload('contacts')
+  if (!payload) return
+
+  if (payload.selectedId) {
+    onSelect(payload.selectedId)
+    return
   }
 
-  onActivated(() => {
-    contactsStore.fetchAll()
-    fetchBadgeList()
-  })
-
-  onMounted(() => {
-    contactsStore.fetchAll()
-    fetchBadgeList()
-  })
-
-  const activeGroup = computed(() => contactsStore.groupList.find((item) => item.id === selectedId.value))
-  const activeEnterprise = computed(() => contactsStore.enterpriseList.find((item) => item.id === selectedId.value))
-
-  const activeContact = computed(() => contactsStore.friendList.find((item) => item.id === selectedId.value))
-
-  const activeFriendUserId = computed(() => activeContact.value?.peerId ?? '')
-
-  const activeView = computed<ContactsMenuView>(() => {
-    if (!selectedId.value) return 'empty'
-    if (selectedId.value === 'new-friend') return 'newFriend'
-    if (selectedId.value === 'group-notice') return 'groupNotice'
-    if (activeFriendUserId.value) return 'friendProfile'
-    if (activeGroup.value) return 'groupProfile'
-    if (activeEnterprise.value) return 'enterpriseProfile'
-    return 'empty'
-  })
-
-  const onSelect = (id: string) => {
-    selectedId.value = id
-    const badgeCode = MENU_BADGE_CODE[id]
-    if (badgeCode) homeNavBadgeStore.clearContactsBadge(badgeCode)
-  }
-
-  const onFriendRemarkUpdated = (payload: { peerId: string; remark: string }) => {
+  if (payload.peerId) {
     const contact = contactsStore.friendList.find((item) => item.peerId === payload.peerId)
-    if (contact) contact.remark = payload.remark
-  }
-
-  const onGroupRemarkUpdated = (payload: { peerId: string; remark: string }) => {
-    contactsStore.patchContactRemark(payload.peerId, payload.remark)
-  }
-
-  const toggleGroup = (group: GroupKey) => {
-    expandedGroups.value[group] = !expandedGroups.value[group]
-  }
-
-  const applyContactsPayload = () => {
-    const payload = homeTabStore.consumeTabPayload('contacts')
-    if (!payload) return
-
-    if (payload.selectedId) {
-      onSelect(payload.selectedId)
-      return
-    }
-
-    if (payload.peerId) {
-      const contact = contactsStore.friendList.find((item) => item.peerId === payload.peerId)
-      if (contact) {
-        expandedGroups.value.friend = true
-        onSelect(contact.id)
-      }
+    if (contact) {
+      expandedGroups.value.friend = true
+      onSelect(contact.id)
     }
   }
+}
 
-  watch(
-    () => homeTabStore.tabPayload.contacts,
-    () => {
+watch(
+  () => homeTabStore.tabPayload.contacts,
+  () => {
+    applyContactsPayload()
+  }
+)
+
+watch(
+  () => contactsStore.friendList,
+  () => {
+    if (homeTabStore.tabPayload.contacts?.peerId) {
       applyContactsPayload()
     }
-  )
-
-  watch(
-    () => contactsStore.friendList,
-    () => {
-      if (homeTabStore.tabPayload.contacts?.peerId) {
-        applyContactsPayload()
-      }
-    }
-  )
+  }
+)
 </script>
 
 <style scoped lang="scss">

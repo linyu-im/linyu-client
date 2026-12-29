@@ -47,30 +47,30 @@
 </template>
 
 <script setup lang="ts">
-  import type { GroupInfoResult } from '@/types/api/group'
-  import { useI18n } from 'vue-i18n'
+import type { GroupInfoResult } from '@/types/api/group'
+import { useI18n } from 'vue-i18n'
 
-  const props = defineProps<{
-    id: string
-    groupProfile: GroupInfoResult | null
-    currentUserId: string
-  }>()
+const props = defineProps<{
+  id: string
+  groupProfile: GroupInfoResult | null
+  currentUserId: string
+}>()
 
-  const { t } = useI18n()
+const { t } = useI18n()
 
-  const groupInfo = computed(() => props.groupProfile?.info)
+const groupInfo = computed(() => props.groupProfile?.info)
 
-  const groupRemarkText = computed(() => {
-    const member = props.groupProfile?.tops?.find((item) => item.userId === props.currentUserId)
-    return member?.groupNickName?.trim() ?? ''
-  })
+const groupRemarkText = computed(() => {
+  const member = props.groupProfile?.tops?.find((item) => item.userId === props.currentUserId)
+  return member?.groupNickName?.trim() ?? ''
+})
 
-  const groupAliasText = computed(() => {
-    const member = props.groupProfile?.tops?.find((item) => item.userId === props.currentUserId)
-    return member?.groupNickName?.trim() ?? ''
-  })
+const groupAliasText = computed(() => {
+  const member = props.groupProfile?.tops?.find((item) => item.userId === props.currentUserId)
+  return member?.groupNickName?.trim() ?? ''
+})
 
-  const groupIntroText = computed(() => groupInfo.value?.describe?.trim() ?? '')
+const groupIntroText = computed(() => groupInfo.value?.describe?.trim() ?? '')
 </script>
 
 <style scoped lang="scss">

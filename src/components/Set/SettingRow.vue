@@ -15,20 +15,20 @@
 </template>
 
 <script setup lang="ts">
-  withDefaults(
-    defineProps<{
-      label?: string
-      desc?: string
-      border?: boolean
-      stack?: boolean
-    }>(),
-    {
-      label: '',
-      desc: '',
-      border: true,
-      stack: false
-    }
-  )
+withDefaults(
+  defineProps<{
+    label?: string
+    desc?: string
+    border?: boolean
+    stack?: boolean
+  }>(),
+  {
+    label: '',
+    desc: '',
+    border: true,
+    stack: false
+  }
+)
 </script>
 
 <style scoped lang="scss">

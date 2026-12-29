@@ -8,19 +8,19 @@
 </template>
 
 <script setup lang="ts">
-  import { useI18n } from 'vue-i18n'
-  import type { CallRecordContent } from '@/types/api/message'
-  import { formatCallRecordSummary } from '@/utils/message/callRecord'
+import { useI18n } from 'vue-i18n'
+import type { CallRecordContent } from '@/types/api/message'
+import { formatCallRecordSummary } from '@/utils/message/callRecord'
 
-  const props = defineProps<{
-    content: CallRecordContent
-  }>()
+const props = defineProps<{
+  content: CallRecordContent
+}>()
 
-  const { t } = useI18n()
+const { t } = useI18n()
 
-  const iconHref = computed(() => (props.content.callType === 'video' ? '#video' : '#phone'))
+const iconHref = computed(() => (props.content.callType === 'video' ? '#video' : '#phone'))
 
-  const summary = computed(() => formatCallRecordSummary(props.content, t))
+const summary = computed(() => formatCallRecordSummary(props.content, t))
 </script>
 
 <style scoped lang="scss">

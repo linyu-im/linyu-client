@@ -48,41 +48,41 @@
 </template>
 
 <script setup lang="ts">
-  import { useI18n } from 'vue-i18n'
+import { useI18n } from 'vue-i18n'
 
-  const { t } = useI18n()
+const { t } = useI18n()
 
-  const dotCount = 8
+const dotCount = 8
 
-  const props = withDefaults(
-    defineProps<{
-      duration?: number
-      maxDuration?: number
-      warnRemaining?: number
-      sending?: boolean
-    }>(),
-    {
-      duration: 0,
-      maxDuration: 60,
-      warnRemaining: 10,
-      sending: false
-    }
-  )
+const props = withDefaults(
+  defineProps<{
+    duration?: number
+    maxDuration?: number
+    warnRemaining?: number
+    sending?: boolean
+  }>(),
+  {
+    duration: 0,
+    maxDuration: 60,
+    warnRemaining: 10,
+    sending: false
+  }
+)
 
-  const remainingSec = computed(() => Math.max(0, props.maxDuration - props.duration))
-  const isNearLimit = computed(
-    () => props.duration > 0 && remainingSec.value > 0 && remainingSec.value <= props.warnRemaining
-  )
-  const durationLabel = computed(() =>
-    isNearLimit.value ? t('message.voiceRecord.remaining', { remaining: remainingSec.value }) : `${props.duration}"`
-  )
+const remainingSec = computed(() => Math.max(0, props.maxDuration - props.duration))
+const isNearLimit = computed(
+  () => props.duration > 0 && remainingSec.value > 0 && remainingSec.value <= props.warnRemaining
+)
+const durationLabel = computed(() =>
+  isNearLimit.value ? t('message.voiceRecord.remaining', { remaining: remainingSec.value }) : `${props.duration}"`
+)
 
-  const emit = defineEmits<{
-    cancel: []
-    send: []
-  }>()
+const emit = defineEmits<{
+  cancel: []
+  send: []
+}>()
 
-  const isMainHovered = ref(false)
+const isMainHovered = ref(false)
 </script>
 
 <style scoped lang="scss">

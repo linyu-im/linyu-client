@@ -18,27 +18,27 @@
 </template>
 
 <script setup lang="ts">
-  import { useI18n } from 'vue-i18n'
+import { useI18n } from 'vue-i18n'
 
-  interface Props {
-    strokeWidth: number
-    anchorLeft?: number
-  }
+interface Props {
+  strokeWidth: number
+  anchorLeft?: number
+}
 
-  const props = withDefaults(defineProps<Props>(), {
-    anchorLeft: 170
-  })
+const props = withDefaults(defineProps<Props>(), {
+  anchorLeft: 170
+})
 
-  const emit = defineEmits<{
-    'update:strokeWidth': [value: number]
-  }>()
+const emit = defineEmits<{
+  'update:strokeWidth': [value: number]
+}>()
 
-  const { t } = useI18n()
+const { t } = useI18n()
 
-  const strokeWidthModel = computed({
-    get: () => props.strokeWidth,
-    set: (value: number) => emit('update:strokeWidth', value)
-  })
+const strokeWidthModel = computed({
+  get: () => props.strokeWidth,
+  set: (value: number) => emit('update:strokeWidth', value)
+})
 </script>
 
 <style lang="scss" scoped>

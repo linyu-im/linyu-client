@@ -31,103 +31,103 @@
 </template>
 
 <script setup lang="ts">
-  import { listen } from '@tauri-apps/api/event'
-  import { useI18n } from 'vue-i18n'
-  import { SceneType } from '@/constants/common'
-  import { MESSAGE_REMIND_SHOW_EVENT } from '@/constants/event'
-  import { useHomeTabStore } from '@/stores/app/homeTab'
-  import {
-    MESSAGE_REMIND_ITEM_HEIGHT,
-    MESSAGE_REMIND_LIST_BOTTOM_PADDING,
-    useMessageRemindStore,
-    type MessageRemindItem,
-    type MessageRemindTrayRect
-  } from '@/stores/message/messageRemind'
-  import { useUserStore } from '@/stores/user/user'
-  import { createHomeWinodw } from '@/utils/desktop/window'
+import { listen } from '@tauri-apps/api/event'
+import { useI18n } from 'vue-i18n'
+import { SceneType } from '@/constants/common'
+import { MESSAGE_REMIND_SHOW_EVENT } from '@/constants/event'
+import { useHomeTabStore } from '@/stores/app/homeTab'
+import {
+  MESSAGE_REMIND_ITEM_HEIGHT,
+  MESSAGE_REMIND_LIST_BOTTOM_PADDING,
+  useMessageRemindStore,
+  type MessageRemindItem,
+  type MessageRemindTrayRect
+} from '@/stores/message/messageRemind'
+import { useUserStore } from '@/stores/user/user'
+import { createHomeWinodw } from '@/utils/desktop/window'
 
-  const { t } = useI18n()
-  const userStore = useUserStore()
-  const homeTabStore = useHomeTabStore()
-  const messageRemindStore = useMessageRemindStore()
+const { t } = useI18n()
+const userStore = useUserStore()
+const homeTabStore = useHomeTabStore()
+const messageRemindStore = useMessageRemindStore()
 
-  const displayName = computed(() => userStore.userInfo.username || 'Linyu')
-  const remindItems = computed(() => messageRemindStore.items)
+const displayName = computed(() => userStore.userInfo.username || 'Linyu')
+const remindItems = computed(() => messageRemindStore.items)
 
-  const remindLayoutStyle = computed(() => {
-    const visibleCount = Math.min(remindItems.value.length, 8)
-    return {
-      '--visible-item-count': String(visibleCount),
-      '--item-height': `${MESSAGE_REMIND_ITEM_HEIGHT}px`,
-      '--list-bottom-padding': `${MESSAGE_REMIND_LIST_BOTTOM_PADDING}px`
-    }
-  })
-
-  let unlistenShow: (() => void) | null = null
-
-  const closeRemindWindow = () => {
-    messageRemindStore.hideWindow()
+const remindLayoutStyle = computed(() => {
+  const visibleCount = Math.min(remindItems.value.length, 8)
+  return {
+    '--visible-item-count': String(visibleCount),
+    '--item-height': `${MESSAGE_REMIND_ITEM_HEIGHT}px`,
+    '--list-bottom-padding': `${MESSAGE_REMIND_LIST_BOTTOM_PADDING}px`
   }
+})
 
-  const onRemindMouseEnter = () => {
-    messageRemindStore.setWindowHovered(true)
-  }
+let unlistenShow: (() => void) | null = null
 
-  const onRemindMouseLeave = () => {
-    messageRemindStore.setWindowHovered(false)
-    messageRemindStore.scheduleHideWindow()
-  }
+const closeRemindWindow = () => {
+  messageRemindStore.hideWindow()
+}
 
-  const onCancelBlink = () => {
-    messageRemindStore.pauseBlink()
-  }
+const onRemindMouseEnter = () => {
+  messageRemindStore.setWindowHovered(true)
+}
 
-  const getUnreadNum = (sessionId: string) => {
-    return messageRemindStore.getUnreadNum(sessionId)
-  }
+const onRemindMouseLeave = () => {
+  messageRemindStore.setWindowHovered(false)
+  messageRemindStore.scheduleHideWindow()
+}
 
-  const onItemClick = (item: MessageRemindItem) => {
-    void createHomeWinodw()
-      .then(() => {
-        if (item.chatId) {
-          return homeTabStore.navigateTo('message', { chatId: item.chatId })
-        }
-        const sceneType = item.peerType === 'group' ? SceneType.Group : SceneType.User
-        return homeTabStore.openMessageWithPeer(item.peerId, sceneType).then((): void => {})
-      })
-      .then(() => {
-        messageRemindStore.removeItem(item.sessionId)
-        if (messageRemindStore.items.length === 0) {
-          closeRemindWindow()
-        } else {
-          messageRemindStore.hideWindow()
-        }
-      })
-  }
+const onCancelBlink = () => {
+  messageRemindStore.pauseBlink()
+}
 
-  watch(
-    () => messageRemindStore.items.length,
-    () => {
-      void messageRemindStore.syncWindowSize()
-    },
-    { immediate: true }
-  )
+const getUnreadNum = (sessionId: string) => {
+  return messageRemindStore.getUnreadNum(sessionId)
+}
 
-  onMounted(() => {
-    messageRemindStore.bindWindowEvents()
-    listen<MessageRemindTrayRect>(MESSAGE_REMIND_SHOW_EVENT, (event) => {
-      void messageRemindStore.showNearTray(event.payload)
-    }).then((unlisten) => {
-      unlistenShow = unlisten
+const onItemClick = (item: MessageRemindItem) => {
+  void createHomeWinodw()
+    .then(() => {
+      if (item.chatId) {
+        return homeTabStore.navigateTo('message', { chatId: item.chatId })
+      }
+      const sceneType = item.peerType === 'group' ? SceneType.Group : SceneType.User
+      return homeTabStore.openMessageWithPeer(item.peerId, sceneType).then((): void => {})
     })
-  })
+    .then(() => {
+      messageRemindStore.removeItem(item.sessionId)
+      if (messageRemindStore.items.length === 0) {
+        closeRemindWindow()
+      } else {
+        messageRemindStore.hideWindow()
+      }
+    })
+}
 
-  onBeforeUnmount(() => {
-    unlistenShow?.()
-    unlistenShow = null
-    messageRemindStore.setWindowHovered(false)
-    messageRemindStore.cancelHideWindow()
+watch(
+  () => messageRemindStore.items.length,
+  () => {
+    void messageRemindStore.syncWindowSize()
+  },
+  { immediate: true }
+)
+
+onMounted(() => {
+  messageRemindStore.bindWindowEvents()
+  listen<MessageRemindTrayRect>(MESSAGE_REMIND_SHOW_EVENT, (event) => {
+    void messageRemindStore.showNearTray(event.payload)
+  }).then((unlisten) => {
+    unlistenShow = unlisten
   })
+})
+
+onBeforeUnmount(() => {
+  unlistenShow?.()
+  unlistenShow = null
+  messageRemindStore.setWindowHovered(false)
+  messageRemindStore.cancelHideWindow()
+})
 </script>
 
 <style scoped lang="scss">

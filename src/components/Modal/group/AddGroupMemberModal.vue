@@ -84,110 +84,110 @@
 </template>
 
 <script setup lang="ts">
-  import { contactsApi, groupApi } from '@/api'
-  import { useEscapeOverlay } from '@/composables/useEscapeOverlayStack'
-  import type { Contact } from '@/types/api/contacts'
-  import { useI18n } from 'vue-i18n'
+import { contactsApi, groupApi } from '@/api'
+import { useEscapeOverlay } from '@/composables/useEscapeOverlayStack'
+import type { Contact } from '@/types/api/contacts'
+import { useI18n } from 'vue-i18n'
 
-  const props = defineProps<{
-    groupId: string
-  }>()
+const props = defineProps<{
+  groupId: string
+}>()
 
-  const emit = defineEmits<(e: 'success') => void>()
+const emit = defineEmits<(e: 'success') => void>()
 
-  const visible = defineModel<boolean>('show', { default: false })
+const visible = defineModel<boolean>('show', { default: false })
 
-  const { t } = useI18n()
+const { t } = useI18n()
 
-  useEscapeOverlay(() => {
-    visible.value = false
-  }, visible)
+useEscapeOverlay(() => {
+  visible.value = false
+}, visible)
 
-  const searchKeyword = ref('')
-  const selectedIds = ref<Set<string>>(new Set())
-  const friendList = ref<Contact[]>([])
-  const friendListLoading = ref(false)
+const searchKeyword = ref('')
+const selectedIds = ref<Set<string>>(new Set())
+const friendList = ref<Contact[]>([])
+const friendListLoading = ref(false)
 
-  const getFriendDisplayName = (contact: Contact) => contact.remark || contact.username
+const getFriendDisplayName = (contact: Contact) => contact.remark || contact.username
 
-  const matchKeyword = (name: string) => {
-    const keyword = searchKeyword.value.trim().toLowerCase()
-    if (!keyword) return true
-    return name.toLowerCase().includes(keyword)
+const matchKeyword = (name: string) => {
+  const keyword = searchKeyword.value.trim().toLowerCase()
+  if (!keyword) return true
+  return name.toLowerCase().includes(keyword)
+}
+
+const filteredFriends = computed(() =>
+  friendList.value.filter((contact) => matchKeyword(getFriendDisplayName(contact)))
+)
+
+const contactMap = computed(() => {
+  const map = new Map<string, Contact>()
+  for (const contact of friendList.value) {
+    map.set(contact.id, contact)
   }
+  return map
+})
 
-  const filteredFriends = computed(() =>
-    friendList.value.filter((contact) => matchKeyword(getFriendDisplayName(contact)))
-  )
+const selectedFriends = computed(() =>
+  [...selectedIds.value]
+    .map((id) => contactMap.value.get(id))
+    .filter((contact): contact is Contact => contact !== undefined)
+)
 
-  const contactMap = computed(() => {
-    const map = new Map<string, Contact>()
-    for (const contact of friendList.value) {
-      map.set(contact.id, contact)
-    }
-    return map
-  })
-
-  const selectedFriends = computed(() =>
-    [...selectedIds.value]
-      .map((id) => contactMap.value.get(id))
-      .filter((contact): contact is Contact => contact !== undefined)
-  )
-
-  const fetchFriendList = () => {
-    if (friendListLoading.value) return
-    friendListLoading.value = true
-    contactsApi.friendList().then((res) => {
-      if (res.code === 0 && res.data) {
-        friendList.value = res.data
-      } else {
-        window.$message.error(res.msg)
-      }
-      friendListLoading.value = false
-    })
-  }
-
-  watch(visible, (show) => {
-    if (show) {
-      fetchFriendList()
-    }
-  })
-
-  const toggleFriend = (id: string) => {
-    const next = new Set(selectedIds.value)
-    if (next.has(id)) {
-      next.delete(id)
+const fetchFriendList = () => {
+  if (friendListLoading.value) return
+  friendListLoading.value = true
+  contactsApi.friendList().then((res) => {
+    if (res.code === 0 && res.data) {
+      friendList.value = res.data
     } else {
-      next.add(id)
+      window.$message.error(res.msg)
     }
-    selectedIds.value = next
-  }
+    friendListLoading.value = false
+  })
+}
 
-  const onConfirm = () => {
-    if (selectedFriends.value.length === 0) return
-    const groupMemberList = selectedFriends.value.map((f) => f.peerId)
-    groupApi.inviteMember({ groupId: props.groupId, groupMemberList }).then((res) => {
-      if (res.code === 0) {
-        visible.value = false
-        emit('success')
-      } else {
-        window.$message.error(res.msg)
-      }
-    })
+watch(visible, (show) => {
+  if (show) {
+    fetchFriendList()
   }
+})
 
-  const resetForm = () => {
-    searchKeyword.value = ''
-    selectedIds.value = new Set()
+const toggleFriend = (id: string) => {
+  const next = new Set(selectedIds.value)
+  if (next.has(id)) {
+    next.delete(id)
+  } else {
+    next.add(id)
   }
+  selectedIds.value = next
+}
 
-  const onCancel = () => {
-    visible.value = false
-  }
+const onConfirm = () => {
+  if (selectedFriends.value.length === 0) return
+  const groupMemberList = selectedFriends.value.map((f) => f.peerId)
+  groupApi.inviteMember({ groupId: props.groupId, groupMemberList }).then((res) => {
+    if (res.code === 0) {
+      visible.value = false
+      emit('success')
+    } else {
+      window.$message.error(res.msg)
+    }
+  })
+}
 
-  const onAfterLeave = () => {
-    resetForm()
-  }
+const resetForm = () => {
+  searchKeyword.value = ''
+  selectedIds.value = new Set()
+}
+
+const onCancel = () => {
+  visible.value = false
+}
+
+const onAfterLeave = () => {
+  resetForm()
+}
 </script>
 
 <style scoped lang="scss">

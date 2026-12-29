@@ -34,104 +34,104 @@
 </template>
 
 <script setup lang="ts">
-  import ColorTag from '@/components/ColorTag.vue'
-  import Name from '@/components/Name.vue'
-  import { applyApi } from '@/api'
-  import { isApplySource, ApplyStatusEnum } from '@/constants/apply'
-  import type { Apply } from '@/types/api/apply'
-  import { formatTime } from '@/utils/common/time'
-  import { useUserStore } from '@/stores/user/user'
-  import { useContactsStore } from '@/stores/user/contacts'
-  import { useI18n } from 'vue-i18n'
+import ColorTag from '@/components/ColorTag.vue'
+import Name from '@/components/Name.vue'
+import { applyApi } from '@/api'
+import { isApplySource, ApplyStatusEnum } from '@/constants/apply'
+import type { Apply } from '@/types/api/apply'
+import { formatTime } from '@/utils/common/time'
+import { useUserStore } from '@/stores/user/user'
+import { useContactsStore } from '@/stores/user/contacts'
+import { useI18n } from 'vue-i18n'
 
-  const { t } = useI18n()
-  const userStore = useUserStore()
-  const contactsStore = useContactsStore()
+const { t } = useI18n()
+const userStore = useUserStore()
+const contactsStore = useContactsStore()
 
-  const loading = ref(false)
-  const list = ref<Apply[]>([])
+const loading = ref(false)
+const list = ref<Apply[]>([])
 
-  const currentUserId = computed(() => userStore.authInfo.userId)
+const currentUserId = computed(() => userStore.authInfo.userId)
 
-  const getApplySourceLabel = (source?: string) => {
-    const normalized = (source || '').trim().toLowerCase()
-    if (isApplySource(normalized)) {
-      return t(`contacts.views.newFriend.applySource.${normalized}`)
-    }
-    return t('contacts.views.newFriend.applySource.unknown')
+const getApplySourceLabel = (source?: string) => {
+  const normalized = (source || '').trim().toLowerCase()
+  if (isApplySource(normalized)) {
+    return t(`contacts.views.newFriend.applySource.${normalized}`)
   }
+  return t('contacts.views.newFriend.applySource.unknown')
+}
 
-  const isApplyPending = (item: Apply) => {
-    if (!item.status?.trim()) return true
-    if (item.status === ApplyStatusEnum.Wait && item.userId !== currentUserId.value) return true
-    return false
+const isApplyPending = (item: Apply) => {
+  if (!item.status?.trim()) return true
+  if (item.status === ApplyStatusEnum.Wait && item.userId !== currentUserId.value) return true
+  return false
+}
+
+const getStatusLabel = (status: string) => {
+  switch (status) {
+    case ApplyStatusEnum.Wait:
+      return t('contacts.actions.wait')
+    case ApplyStatusEnum.Agree:
+      return t('contacts.actions.agreed')
+    case ApplyStatusEnum.Reject:
+      return t('contacts.actions.rejected')
+    case ApplyStatusEnum.Cancel:
+      return t('contacts.actions.cancelled')
+    default:
+      return t('contacts.actions.unknown')
   }
+}
 
-  const getStatusLabel = (status: string) => {
-    switch (status) {
-      case ApplyStatusEnum.Wait:
-        return t('contacts.actions.wait')
-      case ApplyStatusEnum.Agree:
-        return t('contacts.actions.agreed')
-      case ApplyStatusEnum.Reject:
-        return t('contacts.actions.rejected')
-      case ApplyStatusEnum.Cancel:
-        return t('contacts.actions.cancelled')
-      default:
-        return t('contacts.actions.unknown')
-    }
-  }
-
-  const fetchList = () => {
-    if (loading.value) return
-    loading.value = true
-    applyApi
-      .friendList()
-      .then((res) => {
-        if (res.code === 0 && res.data) {
-          list.value = [...res.data].sort(
-            (a, b) =>
-              new Date(b.createdAt.replace(/-/g, '/')).getTime() - new Date(a.createdAt.replace(/-/g, '/')).getTime()
-          )
-        } else {
-          window.$message.error(res.msg)
-        }
-      })
-      .finally(() => {
-        loading.value = false
-      })
-  }
-
-  const handleAgree = (item: Apply) => {
-    if (!item.id) return
-    applyApi.agreeFriend({ applyId: item.id }).then((res) => {
-      if (res.code === 0) {
-        item.status = ApplyStatusEnum.Agree
-        contactsStore.fetchFriendList()
-        return
+const fetchList = () => {
+  if (loading.value) return
+  loading.value = true
+  applyApi
+    .friendList()
+    .then((res) => {
+      if (res.code === 0 && res.data) {
+        list.value = [...res.data].sort(
+          (a, b) =>
+            new Date(b.createdAt.replace(/-/g, '/')).getTime() - new Date(a.createdAt.replace(/-/g, '/')).getTime()
+        )
+      } else {
+        window.$message.error(res.msg)
       }
-      window.$message.error(res.msg)
     })
-  }
-
-  const handleReject = (item: Apply) => {
-    if (!item.id) return
-    applyApi.reject({ applyId: item.id }).then((res) => {
-      if (res.code === 0) {
-        item.status = ApplyStatusEnum.Reject
-        return
-      }
-      window.$message.error(res.msg)
+    .finally(() => {
+      loading.value = false
     })
-  }
+}
 
-  onMounted(() => {
-    fetchList()
+const handleAgree = (item: Apply) => {
+  if (!item.id) return
+  applyApi.agreeFriend({ applyId: item.id }).then((res) => {
+    if (res.code === 0) {
+      item.status = ApplyStatusEnum.Agree
+      contactsStore.fetchFriendList()
+      return
+    }
+    window.$message.error(res.msg)
   })
+}
 
-  onActivated(() => {
-    fetchList()
+const handleReject = (item: Apply) => {
+  if (!item.id) return
+  applyApi.reject({ applyId: item.id }).then((res) => {
+    if (res.code === 0) {
+      item.status = ApplyStatusEnum.Reject
+      return
+    }
+    window.$message.error(res.msg)
   })
+}
+
+onMounted(() => {
+  fetchList()
+})
+
+onActivated(() => {
+  fetchList()
+})
 </script>
 
 <style scoped lang="scss">

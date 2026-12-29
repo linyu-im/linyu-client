@@ -31,62 +31,62 @@
 </template>
 
 <script setup lang="ts">
-  import { useI18n } from 'vue-i18n'
-  import type { FromType, MentionItem } from '@/types/common'
+import { useI18n } from 'vue-i18n'
+import type { FromType, MentionItem } from '@/types/common'
 
-  const { t } = useI18n()
+const { t } = useI18n()
 
-  interface Props {
-    items: MentionItem[]
-    command: (item: { id: string; label: string; mentionType: FromType }) => void
+interface Props {
+  items: MentionItem[]
+  command: (item: { id: string; label: string; mentionType: FromType }) => void
+}
+
+const props = defineProps<Props>()
+
+const itemRefs = ref<HTMLElement[]>([])
+const activeIndex = ref(0)
+
+const scrollActiveIntoView = () => {
+  nextTick(() => {
+    const el = itemRefs.value[activeIndex.value]
+    el?.scrollIntoView({ block: 'nearest' })
+  })
+}
+
+watch(
+  () => props.items,
+  () => {
+    activeIndex.value = 0
+    scrollActiveIntoView()
   }
+)
 
-  const props = defineProps<Props>()
+const selectItem = (index: number) => {
+  const target = props.items[index]
+  if (!target) return
+  props.command({ id: target.id, label: target.name, mentionType: target.type ?? 'user' })
+}
 
-  const itemRefs = ref<HTMLElement[]>([])
-  const activeIndex = ref(0)
-
-  const scrollActiveIntoView = () => {
-    nextTick(() => {
-      const el = itemRefs.value[activeIndex.value]
-      el?.scrollIntoView({ block: 'nearest' })
-    })
+const onKeyDown = ({ event }: { event: KeyboardEvent }) => {
+  if (!props.items.length) return false
+  if (event.key === 'ArrowUp') {
+    activeIndex.value = (activeIndex.value + props.items.length - 1) % props.items.length
+    scrollActiveIntoView()
+    return true
   }
-
-  watch(
-    () => props.items,
-    () => {
-      activeIndex.value = 0
-      scrollActiveIntoView()
-    }
-  )
-
-  const selectItem = (index: number) => {
-    const target = props.items[index]
-    if (!target) return
-    props.command({ id: target.id, label: target.name, mentionType: target.type ?? 'user' })
+  if (event.key === 'ArrowDown') {
+    activeIndex.value = (activeIndex.value + 1) % props.items.length
+    scrollActiveIntoView()
+    return true
   }
-
-  const onKeyDown = ({ event }: { event: KeyboardEvent }) => {
-    if (!props.items.length) return false
-    if (event.key === 'ArrowUp') {
-      activeIndex.value = (activeIndex.value + props.items.length - 1) % props.items.length
-      scrollActiveIntoView()
-      return true
-    }
-    if (event.key === 'ArrowDown') {
-      activeIndex.value = (activeIndex.value + 1) % props.items.length
-      scrollActiveIntoView()
-      return true
-    }
-    if (event.key === 'Enter') {
-      selectItem(activeIndex.value)
-      return true
-    }
-    return false
+  if (event.key === 'Enter') {
+    selectItem(activeIndex.value)
+    return true
   }
+  return false
+}
 
-  defineExpose({ onKeyDown })
+defineExpose({ onKeyDown })
 </script>
 
 <style scoped lang="scss">

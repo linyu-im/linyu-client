@@ -10,15 +10,15 @@
 </template>
 
 <script setup lang="ts">
-  import type { TextContent } from '@/types/api/message'
-  import { getHighlightSegments } from '@/utils/common/highlight'
+import type { TextContent } from '@/types/api/message'
+import { getHighlightSegments } from '@/utils/common/highlight'
 
-  const props = defineProps<{
-    content: TextContent
-    highlightKeyword?: string
-  }>()
+const props = defineProps<{
+  content: TextContent
+  highlightKeyword?: string
+}>()
 
-  const displayText = computed(() => props.content?.text || '')
+const displayText = computed(() => props.content?.text || '')
 </script>
 
 <style scoped lang="scss">

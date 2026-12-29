@@ -14,44 +14,44 @@
 </template>
 
 <script setup lang="ts">
-  import '../styles/codeHighlight.scss'
-  import { NodeViewWrapper } from '@tiptap/vue-3'
-  import type { NodeViewProps } from '@tiptap/vue-3'
-  import { computed, ref } from 'vue'
-  import { useI18n } from 'vue-i18n'
-  import { highlightCodeToHtml } from '../utils/lowlight'
+import '../styles/codeHighlight.scss'
+import { NodeViewWrapper } from '@tiptap/vue-3'
+import type { NodeViewProps } from '@tiptap/vue-3'
+import { computed, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { highlightCodeToHtml } from '../utils/lowlight'
 
-  const props = defineProps<NodeViewProps>()
-  const { t } = useI18n()
+const props = defineProps<NodeViewProps>()
+const { t } = useI18n()
 
-  const copied = ref(false)
-  let copiedTimer: ReturnType<typeof setTimeout> | null = null
+const copied = ref(false)
+let copiedTimer: ReturnType<typeof setTimeout> | null = null
 
-  const languageLabel = computed(() => {
-    const lang = props.node.attrs.language as string | null
-    return lang && lang !== 'plaintext' ? lang : 'text'
-  })
+const languageLabel = computed(() => {
+  const lang = props.node.attrs.language as string | null
+  return lang && lang !== 'plaintext' ? lang : 'text'
+})
 
-  const highlightedHtml = computed(() => {
-    // 依赖 node 引用，流式更新时随 ProseMirror 同步重算高亮
-    const { node } = props
-    return highlightCodeToHtml(node.textContent, node.attrs.language as string | null)
-  })
+const highlightedHtml = computed(() => {
+  // 依赖 node 引用，流式更新时随 ProseMirror 同步重算高亮
+  const { node } = props
+  return highlightCodeToHtml(node.textContent, node.attrs.language as string | null)
+})
 
-  const onCopy = async () => {
-    const text = props.node.textContent.replace(/\n+$/, '')
-    if (!text) return
-    try {
-      await navigator.clipboard.writeText(text)
-      copied.value = true
-      if (copiedTimer) clearTimeout(copiedTimer)
-      copiedTimer = setTimeout(() => {
-        copied.value = false
-      }, 2000)
-    } catch {
-      window.$message?.error(t('ai.messageBubble.copyFailed'))
-    }
+const onCopy = async () => {
+  const text = props.node.textContent.replace(/\n+$/, '')
+  if (!text) return
+  try {
+    await navigator.clipboard.writeText(text)
+    copied.value = true
+    if (copiedTimer) clearTimeout(copiedTimer)
+    copiedTimer = setTimeout(() => {
+      copied.value = false
+    }, 2000)
+  } catch {
+    window.$message?.error(t('ai.messageBubble.copyFailed'))
   }
+}
 </script>
 
 <style scoped lang="scss">

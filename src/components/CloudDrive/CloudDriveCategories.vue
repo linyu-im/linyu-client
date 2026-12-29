@@ -24,106 +24,106 @@
 </template>
 
 <script setup lang="ts">
-  import { spaceApi } from '@/api'
-  import { SpaceFileCategory } from '@/constants/space'
-  import type { SpaceUserFileCategoryStat } from '@/types/api/space'
-  import { useI18n } from 'vue-i18n'
+import { spaceApi } from '@/api'
+import { SpaceFileCategory } from '@/constants/space'
+import type { SpaceUserFileCategoryStat } from '@/types/api/space'
+import { useI18n } from 'vue-i18n'
 
-  interface DriveCategoryConfig {
-    key: string
-    apiCategory: SpaceFileCategory
-    icon: string
-    labelKey: string
+interface DriveCategoryConfig {
+  key: string
+  apiCategory: SpaceFileCategory
+  icon: string
+  labelKey: string
+}
+
+interface DriveCategory extends DriveCategoryConfig {
+  count: string
+  size: string
+}
+
+const CATEGORY_CONFIGS: DriveCategoryConfig[] = [
+  {
+    key: 'images',
+    apiCategory: SpaceFileCategory.Image,
+    icon: '#image',
+    labelKey: 'drive.categories.images'
+  },
+  {
+    key: 'videos',
+    apiCategory: SpaceFileCategory.Video,
+    icon: '#video',
+    labelKey: 'drive.categories.videos'
+  },
+  {
+    key: 'documents',
+    apiCategory: SpaceFileCategory.Document,
+    icon: '#document',
+    labelKey: 'drive.categories.documents'
+  },
+  {
+    key: 'audio',
+    apiCategory: SpaceFileCategory.Audio,
+    icon: '#voice',
+    labelKey: 'drive.categories.audio'
   }
+]
 
-  interface DriveCategory extends DriveCategoryConfig {
-    count: string
-    size: string
-  }
+const { t } = useI18n()
 
-  const CATEGORY_CONFIGS: DriveCategoryConfig[] = [
-    {
-      key: 'images',
-      apiCategory: SpaceFileCategory.Image,
-      icon: '#image',
-      labelKey: 'drive.categories.images'
-    },
-    {
-      key: 'videos',
-      apiCategory: SpaceFileCategory.Video,
-      icon: '#video',
-      labelKey: 'drive.categories.videos'
-    },
-    {
-      key: 'documents',
-      apiCategory: SpaceFileCategory.Document,
-      icon: '#document',
-      labelKey: 'drive.categories.documents'
-    },
-    {
-      key: 'audio',
-      apiCategory: SpaceFileCategory.Audio,
-      icon: '#voice',
-      labelKey: 'drive.categories.audio'
+const statsMap = ref<Record<string, SpaceUserFileCategoryStat>>({})
+
+const formatCount = (count: number) => {
+  if (!Number.isFinite(count) || count <= 0) return '0'
+  if (count < 1000) return String(count)
+  if (count < 10000) return `${(count / 1000).toFixed(1).replace(/\.0$/, '')}k`
+  return `${Math.round(count / 1000)}k`
+}
+
+const formatBytes = (bytes: number) => {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B'
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`
+  if (bytes < 1024 * 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024 / 1024).toFixed(1)} GB`
+  return `${(bytes / 1024 / 1024 / 1024 / 1024).toFixed(1)} TB`
+}
+
+const categories = computed<DriveCategory[]>(() =>
+  CATEGORY_CONFIGS.map((config) => {
+    const stat = statsMap.value[config.apiCategory]
+    return {
+      ...config,
+      count: formatCount(stat?.fileCount ?? 0),
+      size: formatBytes(stat?.totalSize ?? 0)
     }
-  ]
+  })
+)
 
-  const { t } = useI18n()
-
-  const statsMap = ref<Record<string, SpaceUserFileCategoryStat>>({})
-
-  const formatCount = (count: number) => {
-    if (!Number.isFinite(count) || count <= 0) return '0'
-    if (count < 1000) return String(count)
-    if (count < 10000) return `${(count / 1000).toFixed(1).replace(/\.0$/, '')}k`
-    return `${Math.round(count / 1000)}k`
-  }
-
-  const formatBytes = (bytes: number) => {
-    if (!Number.isFinite(bytes) || bytes <= 0) return '0 B'
-    if (bytes < 1024) return `${bytes} B`
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-    if (bytes < 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`
-    if (bytes < 1024 * 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024 / 1024).toFixed(1)} GB`
-    return `${(bytes / 1024 / 1024 / 1024 / 1024).toFixed(1)} TB`
-  }
-
-  const categories = computed<DriveCategory[]>(() =>
-    CATEGORY_CONFIGS.map((config) => {
-      const stat = statsMap.value[config.apiCategory]
-      return {
-        ...config,
-        count: formatCount(stat?.fileCount ?? 0),
-        size: formatBytes(stat?.totalSize ?? 0)
+const fetchCategoryStats = () => {
+  spaceApi.getSpaceUserFileCategoryStats().then((res) => {
+    if (res.code === 0 && res.data) {
+      const next: Record<string, SpaceUserFileCategoryStat> = {}
+      for (const item of res.data) {
+        next[item.fileCategory] = item
       }
-    })
-  )
-
-  const fetchCategoryStats = () => {
-    spaceApi.getSpaceUserFileCategoryStats().then((res) => {
-      if (res.code === 0 && res.data) {
-        const next: Record<string, SpaceUserFileCategoryStat> = {}
-        for (const item of res.data) {
-          next[item.fileCategory] = item
-        }
-        statsMap.value = next
-      } else {
-        window.$message.error(res.msg)
-      }
-    })
-  }
-
-  defineExpose({
-    refresh: fetchCategoryStats
+      statsMap.value = next
+    } else {
+      window.$message.error(res.msg)
+    }
   })
+}
 
-  onMounted(() => {
-    fetchCategoryStats()
-  })
+defineExpose({
+  refresh: fetchCategoryStats
+})
 
-  onActivated(() => {
-    fetchCategoryStats()
-  })
+onMounted(() => {
+  fetchCategoryStats()
+})
+
+onActivated(() => {
+  fetchCategoryStats()
+})
 </script>
 
 <style scoped lang="scss">

@@ -65,369 +65,369 @@
 </template>
 
 <script setup lang="ts">
-  import { readFile } from '@tauri-apps/plugin-fs'
-  import { useI18n } from 'vue-i18n'
+import { readFile } from '@tauri-apps/plugin-fs'
+import { useI18n } from 'vue-i18n'
 
-  const IMAGE_MIME_BY_EXT: Record<string, string> = {
-    png: 'image/png',
-    jpg: 'image/jpeg',
-    jpeg: 'image/jpeg',
-    gif: 'image/gif',
-    webp: 'image/webp',
-    bmp: 'image/bmp'
-  }
+const IMAGE_MIME_BY_EXT: Record<string, string> = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  webp: 'image/webp',
+  bmp: 'image/bmp'
+}
 
-  const visible = defineModel<boolean>('show', { default: false })
+const visible = defineModel<boolean>('show', { default: false })
 
-  const props = defineProps<{
-    filePath: string
-  }>()
+const props = defineProps<{
+  filePath: string
+}>()
 
-  const emit = defineEmits<{
-    save: [blob: Blob]
-  }>()
+const emit = defineEmits<{
+  save: [blob: Blob]
+}>()
 
-  const { t } = useI18n()
+const { t } = useI18n()
 
-  const viewportSize = 280
-  const cropSize = 220
-  const cropHalf = cropSize / 2
-  const outputSize = 512
-  const minZoom = 1
-  const maxZoom = 3
-  const zoomStep = 0.01
+const viewportSize = 280
+const cropSize = 220
+const cropHalf = cropSize / 2
+const outputSize = 512
+const minZoom = 1
+const maxZoom = 3
+const zoomStep = 0.01
 
-  const stageRef = ref<HTMLElement | null>(null)
-  const imageRef = ref<HTMLImageElement | null>(null)
-  const imageSrc = ref('')
-  const baseScale = ref(1)
-  const zoom = ref(1)
-  const offsetX = ref(0)
-  const offsetY = ref(0)
-  const dragging = ref(false)
-  const saving = ref(false)
-  const imageReady = ref(false)
-  const naturalSize = ref({ width: 0, height: 0 })
+const stageRef = ref<HTMLElement | null>(null)
+const imageRef = ref<HTMLImageElement | null>(null)
+const imageSrc = ref('')
+const baseScale = ref(1)
+const zoom = ref(1)
+const offsetX = ref(0)
+const offsetY = ref(0)
+const dragging = ref(false)
+const saving = ref(false)
+const imageReady = ref(false)
+const naturalSize = ref({ width: 0, height: 0 })
 
-  let dragStartX = 0
-  let dragStartY = 0
-  let dragOriginX = 0
-  let dragOriginY = 0
-  let activePointerId: number | null = null
-  let imageObjectUrl = ''
-  let sourceBitmap: ImageBitmap | null = null
+let dragStartX = 0
+let dragStartY = 0
+let dragOriginX = 0
+let dragOriginY = 0
+let activePointerId: number | null = null
+let imageObjectUrl = ''
+let sourceBitmap: ImageBitmap | null = null
 
-  const showError = (key: 'avatarCrop.cropFailed' | 'avatarCrop.loadFailed') => {
-    nextTick(() => {
-      window.$message.error(t(key))
-    })
-  }
-
-  const disposeSourceBitmap = () => {
-    sourceBitmap?.close()
-    sourceBitmap = null
-  }
-
-  const getNaturalSize = () => {
-    if (naturalSize.value.width && naturalSize.value.height) {
-      return naturalSize.value
-    }
-    const image = imageRef.value
-    return { width: image?.naturalWidth ?? 0, height: image?.naturalHeight ?? 0 }
-  }
-
-  const currentScale = computed(() => baseScale.value * zoom.value)
-
-  const imageStyle = computed(() => {
-    const { width, height } = naturalSize.value.width
-      ? naturalSize.value
-      : {
-          width: imageRef.value?.naturalWidth ?? 0,
-          height: imageRef.value?.naturalHeight ?? 0
-        }
-    return {
-      width: `${width}px`,
-      height: `${height}px`,
-      transform: `translate(calc(-50% + ${offsetX.value}px), calc(-50% + ${offsetY.value}px)) scale(${currentScale.value})`
-    }
+const showError = (key: 'avatarCrop.cropFailed' | 'avatarCrop.loadFailed') => {
+  nextTick(() => {
+    window.$message.error(t(key))
   })
+}
 
-  const maskStyle = computed(() => ({
-    width: `${cropSize}px`,
-    height: `${cropSize}px`
-  }))
+const disposeSourceBitmap = () => {
+  sourceBitmap?.close()
+  sourceBitmap = null
+}
 
-  const getDisplaySize = () => {
-    const { width, height } = getNaturalSize()
-    if (!width || !height) {
-      return { width: 0, height: 0 }
-    }
-    const scale = currentScale.value
-    return {
-      width: width * scale,
-      height: height * scale
-    }
+const getNaturalSize = () => {
+  if (naturalSize.value.width && naturalSize.value.height) {
+    return naturalSize.value
   }
+  const image = imageRef.value
+  return { width: image?.naturalWidth ?? 0, height: image?.naturalHeight ?? 0 }
+}
 
-  const clampOffset = () => {
-    const { width, height } = getDisplaySize()
-    if (!width || !height) return
+const currentScale = computed(() => baseScale.value * zoom.value)
 
-    const maxOffsetX = Math.max(0, (width - cropSize) / 2)
-    const maxOffsetY = Math.max(0, (height - cropSize) / 2)
-    offsetX.value = Math.min(maxOffsetX, Math.max(-maxOffsetX, offsetX.value))
-    offsetY.value = Math.min(maxOffsetY, Math.max(-maxOffsetY, offsetY.value))
+const imageStyle = computed(() => {
+  const { width, height } = naturalSize.value.width
+    ? naturalSize.value
+    : {
+        width: imageRef.value?.naturalWidth ?? 0,
+        height: imageRef.value?.naturalHeight ?? 0
+      }
+  return {
+    width: `${width}px`,
+    height: `${height}px`,
+    transform: `translate(calc(-50% + ${offsetX.value}px), calc(-50% + ${offsetY.value}px)) scale(${currentScale.value})`
   }
+})
 
-  const initCropFromSize = (width: number, height: number) => {
-    if (!width || !height) return
+const maskStyle = computed(() => ({
+  width: `${cropSize}px`,
+  height: `${cropSize}px`
+}))
 
-    naturalSize.value = { width, height }
-    imageReady.value = true
-    baseScale.value = Math.max(cropSize / width, cropSize / height)
-    zoom.value = 1
-    offsetX.value = 0
-    offsetY.value = 0
-    clampOffset()
+const getDisplaySize = () => {
+  const { width, height } = getNaturalSize()
+  if (!width || !height) {
+    return { width: 0, height: 0 }
   }
-
-  const onImageLoad = () => {
-    if (imageReady.value) return
-    const { width, height } = getNaturalSize()
-    initCropFromSize(width, height)
+  const scale = currentScale.value
+  return {
+    width: width * scale,
+    height: height * scale
   }
+}
 
-  const onImageError = () => {
-    imageReady.value = false
-    showError('avatarCrop.loadFailed')
-  }
+const clampOffset = () => {
+  const { width, height } = getDisplaySize()
+  if (!width || !height) return
 
-  const onZoomChange = () => {
-    clampOffset()
-  }
+  const maxOffsetX = Math.max(0, (width - cropSize) / 2)
+  const maxOffsetY = Math.max(0, (height - cropSize) / 2)
+  offsetX.value = Math.min(maxOffsetX, Math.max(-maxOffsetX, offsetX.value))
+  offsetY.value = Math.min(maxOffsetY, Math.max(-maxOffsetY, offsetY.value))
+}
 
-  const adjustZoom = (delta: number) => {
-    const next = Math.min(maxZoom, Math.max(minZoom, zoom.value + delta))
-    zoom.value = Number(next.toFixed(2))
-    clampOffset()
-  }
+const initCropFromSize = (width: number, height: number) => {
+  if (!width || !height) return
 
-  const onWheel = (event: WheelEvent) => {
-    if (!imageSrc.value) return
-    event.preventDefault()
+  naturalSize.value = { width, height }
+  imageReady.value = true
+  baseScale.value = Math.max(cropSize / width, cropSize / height)
+  zoom.value = 1
+  offsetX.value = 0
+  offsetY.value = 0
+  clampOffset()
+}
 
-    const rect = stageRef.value?.getBoundingClientRect()
-    if (!rect) return
+const onImageLoad = () => {
+  if (imageReady.value) return
+  const { width, height } = getNaturalSize()
+  initCropFromSize(width, height)
+}
 
-    const delta = -event.deltaY * 0.001
-    const oldZoom = zoom.value
-    const nextZoom = Math.min(maxZoom, Math.max(minZoom, oldZoom + delta))
-    if (nextZoom === oldZoom) return
+const onImageError = () => {
+  imageReady.value = false
+  showError('avatarCrop.loadFailed')
+}
 
-    const mx = event.clientX - rect.left - viewportSize / 2
-    const my = event.clientY - rect.top - viewportSize / 2
-    const ratio = nextZoom / oldZoom
+const onZoomChange = () => {
+  clampOffset()
+}
 
-    offsetX.value = mx - (mx - offsetX.value) * ratio
-    offsetY.value = my - (my - offsetY.value) * ratio
-    zoom.value = Number(nextZoom.toFixed(2))
-    clampOffset()
-  }
+const adjustZoom = (delta: number) => {
+  const next = Math.min(maxZoom, Math.max(minZoom, zoom.value + delta))
+  zoom.value = Number(next.toFixed(2))
+  clampOffset()
+}
 
-  const onPointerDown = (event: PointerEvent) => {
-    if (!imageSrc.value || event.button !== 0) return
-    dragging.value = true
-    activePointerId = event.pointerId
-    dragStartX = event.clientX
-    dragStartY = event.clientY
-    dragOriginX = offsetX.value
-    dragOriginY = offsetY.value
-    stageRef.value?.setPointerCapture(event.pointerId)
-  }
+const onWheel = (event: WheelEvent) => {
+  if (!imageSrc.value) return
+  event.preventDefault()
 
-  const onPointerMove = (event: PointerEvent) => {
-    if (!dragging.value || activePointerId !== event.pointerId) return
-    offsetX.value = dragOriginX + event.clientX - dragStartX
-    offsetY.value = dragOriginY + event.clientY - dragStartY
-    clampOffset()
-  }
+  const rect = stageRef.value?.getBoundingClientRect()
+  if (!rect) return
 
-  const onPointerUp = (event: PointerEvent) => {
-    if (activePointerId !== null && event.pointerId !== activePointerId) return
-    dragging.value = false
-    activePointerId = null
-    stageRef.value?.releasePointerCapture(event.pointerId)
-  }
+  const delta = -event.deltaY * 0.001
+  const oldZoom = zoom.value
+  const nextZoom = Math.min(maxZoom, Math.max(minZoom, oldZoom + delta))
+  if (nextZoom === oldZoom) return
 
-  const getImageMime = (path: string) => {
-    const ext = path.split(/[/\\]/).pop()?.split('.').pop()?.toLowerCase() ?? ''
-    return IMAGE_MIME_BY_EXT[ext] ?? 'image/jpeg'
-  }
+  const mx = event.clientX - rect.left - viewportSize / 2
+  const my = event.clientY - rect.top - viewportSize / 2
+  const ratio = nextZoom / oldZoom
 
-  const revokeImageObjectUrl = () => {
-    if (!imageObjectUrl) return
-    URL.revokeObjectURL(imageObjectUrl)
-    imageObjectUrl = ''
-  }
+  offsetX.value = mx - (mx - offsetX.value) * ratio
+  offsetY.value = my - (my - offsetY.value) * ratio
+  zoom.value = Number(nextZoom.toFixed(2))
+  clampOffset()
+}
 
-  const loadImage = (path: string) => {
-    revokeImageObjectUrl()
-    disposeSourceBitmap()
-    imageReady.value = false
+const onPointerDown = (event: PointerEvent) => {
+  if (!imageSrc.value || event.button !== 0) return
+  dragging.value = true
+  activePointerId = event.pointerId
+  dragStartX = event.clientX
+  dragStartY = event.clientY
+  dragOriginX = offsetX.value
+  dragOriginY = offsetY.value
+  stageRef.value?.setPointerCapture(event.pointerId)
+}
 
-    if (!path) {
-      imageSrc.value = ''
-      return
-    }
+const onPointerMove = (event: PointerEvent) => {
+  if (!dragging.value || activePointerId !== event.pointerId) return
+  offsetX.value = dragOriginX + event.clientX - dragStartX
+  offsetY.value = dragOriginY + event.clientY - dragStartY
+  clampOffset()
+}
 
-    readFile(path)
-      .then((bytes) => {
-        const mime = getImageMime(path)
-        const blob = new Blob([new Uint8Array(bytes)], { type: mime })
-        return createImageBitmap(blob)
-          .then((bitmap) => {
-            disposeSourceBitmap()
-            sourceBitmap = bitmap
-            revokeImageObjectUrl()
-            imageObjectUrl = URL.createObjectURL(blob)
-            imageSrc.value = imageObjectUrl
-            initCropFromSize(bitmap.width, bitmap.height)
-          })
-          .catch(() => {
-            revokeImageObjectUrl()
-            imageObjectUrl = URL.createObjectURL(blob)
-            imageSrc.value = imageObjectUrl
-          })
-      })
-      .catch(() => {
-        imageSrc.value = ''
-        showError('avatarCrop.loadFailed')
-      })
-  }
+const onPointerUp = (event: PointerEvent) => {
+  if (activePointerId !== null && event.pointerId !== activePointerId) return
+  dragging.value = false
+  activePointerId = null
+  stageRef.value?.releasePointerCapture(event.pointerId)
+}
 
-  const resetState = () => {
-    revokeImageObjectUrl()
-    disposeSourceBitmap()
+const getImageMime = (path: string) => {
+  const ext = path.split(/[/\\]/).pop()?.split('.').pop()?.toLowerCase() ?? ''
+  return IMAGE_MIME_BY_EXT[ext] ?? 'image/jpeg'
+}
+
+const revokeImageObjectUrl = () => {
+  if (!imageObjectUrl) return
+  URL.revokeObjectURL(imageObjectUrl)
+  imageObjectUrl = ''
+}
+
+const loadImage = (path: string) => {
+  revokeImageObjectUrl()
+  disposeSourceBitmap()
+  imageReady.value = false
+
+  if (!path) {
     imageSrc.value = ''
-    imageReady.value = false
-    naturalSize.value = { width: 0, height: 0 }
-    baseScale.value = 1
-    zoom.value = 1
-    offsetX.value = 0
-    offsetY.value = 0
-    dragging.value = false
-    saving.value = false
-    activePointerId = null
+    return
   }
 
-  const canvasToJpegBlob = (canvas: HTMLCanvasElement): Promise<Blob> => {
-    return new Promise((resolve, reject) => {
-      canvas.toBlob(
-        (result) => {
-          if (result) {
-            resolve(result)
+  readFile(path)
+    .then((bytes) => {
+      const mime = getImageMime(path)
+      const blob = new Blob([new Uint8Array(bytes)], { type: mime })
+      return createImageBitmap(blob)
+        .then((bitmap) => {
+          disposeSourceBitmap()
+          sourceBitmap = bitmap
+          revokeImageObjectUrl()
+          imageObjectUrl = URL.createObjectURL(blob)
+          imageSrc.value = imageObjectUrl
+          initCropFromSize(bitmap.width, bitmap.height)
+        })
+        .catch(() => {
+          revokeImageObjectUrl()
+          imageObjectUrl = URL.createObjectURL(blob)
+          imageSrc.value = imageObjectUrl
+        })
+    })
+    .catch(() => {
+      imageSrc.value = ''
+      showError('avatarCrop.loadFailed')
+    })
+}
+
+const resetState = () => {
+  revokeImageObjectUrl()
+  disposeSourceBitmap()
+  imageSrc.value = ''
+  imageReady.value = false
+  naturalSize.value = { width: 0, height: 0 }
+  baseScale.value = 1
+  zoom.value = 1
+  offsetX.value = 0
+  offsetY.value = 0
+  dragging.value = false
+  saving.value = false
+  activePointerId = null
+}
+
+const canvasToJpegBlob = (canvas: HTMLCanvasElement): Promise<Blob> => {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(
+      (result) => {
+        if (result) {
+          resolve(result)
+          return
+        }
+
+        try {
+          const dataUrl = canvas.toDataURL('image/jpeg', 0.92)
+          const base64 = dataUrl.split(',')[1]
+          if (!base64) {
+            reject(new Error('blob export failed'))
             return
           }
-
-          try {
-            const dataUrl = canvas.toDataURL('image/jpeg', 0.92)
-            const base64 = dataUrl.split(',')[1]
-            if (!base64) {
-              reject(new Error('blob export failed'))
-              return
-            }
-            const binary = atob(base64)
-            const output = new Uint8Array(binary.length)
-            for (let i = 0; i < binary.length; i++) {
-              output[i] = binary.charCodeAt(i)
-            }
-            resolve(new Blob([output], { type: 'image/jpeg' }))
-          } catch (error) {
-            reject(error instanceof Error ? error : new Error('blob export failed'))
+          const binary = atob(base64)
+          const output = new Uint8Array(binary.length)
+          for (let i = 0; i < binary.length; i++) {
+            output[i] = binary.charCodeAt(i)
           }
-        },
-        'image/jpeg',
-        0.92
-      )
-    })
-  }
-
-  const exportCroppedBlob = async () => {
-    const { width: naturalWidth, height: naturalHeight } = getNaturalSize()
-    if (!naturalWidth || !naturalHeight) {
-      throw new Error('image not ready')
-    }
-
-    const scale = currentScale.value
-    const displayWidth = naturalWidth * scale
-    const displayHeight = naturalHeight * scale
-    const centerX = viewportSize / 2 + offsetX.value
-    const centerY = viewportSize / 2 + offsetY.value
-    const imageLeft = centerX - displayWidth / 2
-    const imageTop = centerY - displayHeight / 2
-    const cropLeft = viewportSize / 2 - cropHalf
-    const cropTop = viewportSize / 2 - cropHalf
-
-    const sourceX = (cropLeft - imageLeft) / scale
-    const sourceY = (cropTop - imageTop) / scale
-    const sourceSize = cropSize / scale
-
-    const canvas = document.createElement('canvas')
-    canvas.width = outputSize
-    canvas.height = outputSize
-    const ctx = canvas.getContext('2d')
-    if (!ctx) {
-      throw new Error('canvas unavailable')
-    }
-
-    const drawSource = sourceBitmap ?? imageRef.value
-    if (!drawSource) {
-      throw new Error('image not ready')
-    }
-
-    ctx.drawImage(drawSource, sourceX, sourceY, sourceSize, sourceSize, 0, 0, outputSize, outputSize)
-
-    return canvasToJpegBlob(canvas)
-  }
-
-  const onClose = () => {
-    visible.value = false
-  }
-
-  const onCancel = () => {
-    onClose()
-  }
-
-  const onSave = () => {
-    if (saving.value) return
-    saving.value = true
-    exportCroppedBlob()
-      .then((blob) => {
-        emit('save', blob)
-        visible.value = false
-      })
-      .catch(() => {
-        showError('avatarCrop.cropFailed')
-      })
-      .finally(() => {
-        saving.value = false
-      })
-  }
-
-  watch(
-    () => [visible.value, props.filePath] as const,
-    ([show, path]) => {
-      if (show && path) {
-        loadImage(path)
-      }
-    },
-    { immediate: true }
-  )
-
-  onBeforeUnmount(() => {
-    revokeImageObjectUrl()
-    disposeSourceBitmap()
+          resolve(new Blob([output], { type: 'image/jpeg' }))
+        } catch (error) {
+          reject(error instanceof Error ? error : new Error('blob export failed'))
+        }
+      },
+      'image/jpeg',
+      0.92
+    )
   })
+}
+
+const exportCroppedBlob = async () => {
+  const { width: naturalWidth, height: naturalHeight } = getNaturalSize()
+  if (!naturalWidth || !naturalHeight) {
+    throw new Error('image not ready')
+  }
+
+  const scale = currentScale.value
+  const displayWidth = naturalWidth * scale
+  const displayHeight = naturalHeight * scale
+  const centerX = viewportSize / 2 + offsetX.value
+  const centerY = viewportSize / 2 + offsetY.value
+  const imageLeft = centerX - displayWidth / 2
+  const imageTop = centerY - displayHeight / 2
+  const cropLeft = viewportSize / 2 - cropHalf
+  const cropTop = viewportSize / 2 - cropHalf
+
+  const sourceX = (cropLeft - imageLeft) / scale
+  const sourceY = (cropTop - imageTop) / scale
+  const sourceSize = cropSize / scale
+
+  const canvas = document.createElement('canvas')
+  canvas.width = outputSize
+  canvas.height = outputSize
+  const ctx = canvas.getContext('2d')
+  if (!ctx) {
+    throw new Error('canvas unavailable')
+  }
+
+  const drawSource = sourceBitmap ?? imageRef.value
+  if (!drawSource) {
+    throw new Error('image not ready')
+  }
+
+  ctx.drawImage(drawSource, sourceX, sourceY, sourceSize, sourceSize, 0, 0, outputSize, outputSize)
+
+  return canvasToJpegBlob(canvas)
+}
+
+const onClose = () => {
+  visible.value = false
+}
+
+const onCancel = () => {
+  onClose()
+}
+
+const onSave = () => {
+  if (saving.value) return
+  saving.value = true
+  exportCroppedBlob()
+    .then((blob) => {
+      emit('save', blob)
+      visible.value = false
+    })
+    .catch(() => {
+      showError('avatarCrop.cropFailed')
+    })
+    .finally(() => {
+      saving.value = false
+    })
+}
+
+watch(
+  () => [visible.value, props.filePath] as const,
+  ([show, path]) => {
+    if (show && path) {
+      loadImage(path)
+    }
+  },
+  { immediate: true }
+)
+
+onBeforeUnmount(() => {
+  revokeImageObjectUrl()
+  disposeSourceBitmap()
+})
 </script>
 
 <style scoped lang="scss">

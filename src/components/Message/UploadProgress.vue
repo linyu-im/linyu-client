@@ -42,26 +42,26 @@
 </template>
 
 <script setup lang="ts">
-  const props = withDefaults(
-    defineProps<{
-      uploading?: boolean
-      progress?: number
-      variant?: 'media' | 'file'
-    }>(),
-    {
-      uploading: false,
-      progress: 0,
-      variant: 'media'
-    }
-  )
+const props = withDefaults(
+  defineProps<{
+    uploading?: boolean
+    progress?: number
+    variant?: 'media' | 'file'
+  }>(),
+  {
+    uploading: false,
+    progress: 0,
+    variant: 'media'
+  }
+)
 
-  const show = computed(() => props.uploading && props.progress < 100)
+const show = computed(() => props.uploading && props.progress < 100)
 
-  const RING_RADIUS = 20
-  const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS
-  const LOADING_DASH = `${RING_CIRCUMFERENCE * 0.22} ${RING_CIRCUMFERENCE * 0.78}`
+const RING_RADIUS = 20
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS
+const LOADING_DASH = `${RING_CIRCUMFERENCE * 0.22} ${RING_CIRCUMFERENCE * 0.78}`
 
-  const ringOffset = computed(() => RING_CIRCUMFERENCE * (1 - props.progress / 100))
+const ringOffset = computed(() => RING_CIRCUMFERENCE * (1 - props.progress / 100))
 </script>
 
 <style scoped lang="scss">

@@ -119,313 +119,313 @@
 </template>
 
 <script setup lang="ts">
-  import { useI18n } from 'vue-i18n'
-  import { chatApi, groupApi, userApi } from '@/api'
-  import { SceneType } from '@/constants/common'
-  import { useChatStore } from '@/stores/chat/chat'
-  import { useHomeTabStore } from '@/stores/app/homeTab'
-  import { useUserStore } from '@/stores/user/user'
-  import type { Group } from '@/types/api/group'
-  import type { User } from '@/types/api/user'
-  import { HOME_WINDOW_LABEL } from '@/constants/window'
-  import {
-    closeCurrentWindow,
-    minimizeCurrentWindow,
-    openAndFocusWindow,
-    ShowCurrentWindow
-  } from '@/utils/desktop/window'
-  import AddFriendApplyModal from '@/components/Modal/AddFriendApplyModal.vue'
-  import AddGroupApplyModal from '@/components/Modal/AddGroupApplyModal.vue'
-  import { getHighlightSegments } from '@/utils/common/highlight'
+import { useI18n } from 'vue-i18n'
+import { chatApi, groupApi, userApi } from '@/api'
+import { SceneType } from '@/constants/common'
+import { useChatStore } from '@/stores/chat/chat'
+import { useHomeTabStore } from '@/stores/app/homeTab'
+import { useUserStore } from '@/stores/user/user'
+import type { Group } from '@/types/api/group'
+import type { User } from '@/types/api/user'
+import { HOME_WINDOW_LABEL } from '@/constants/window'
+import {
+  closeCurrentWindow,
+  minimizeCurrentWindow,
+  openAndFocusWindow,
+  ShowCurrentWindow
+} from '@/utils/desktop/window'
+import AddFriendApplyModal from '@/components/Modal/AddFriendApplyModal.vue'
+import AddGroupApplyModal from '@/components/Modal/AddGroupApplyModal.vue'
+import { getHighlightSegments } from '@/utils/common/highlight'
 
-  const { t } = useI18n()
-  const userStore = useUserStore()
-  const chatStore = useChatStore()
-  const homeTabStore = useHomeTabStore()
+const { t } = useI18n()
+const userStore = useUserStore()
+const chatStore = useChatStore()
+const homeTabStore = useHomeTabStore()
 
-  type AddContactsTab = 'user' | 'group'
+type AddContactsTab = 'user' | 'group'
 
-  const SEARCH_PAGE_SIZE = 10
-  const SCROLL_BOTTOM_THRESHOLD = 48
+const SEARCH_PAGE_SIZE = 10
+const SCROLL_BOTTOM_THRESHOLD = 48
 
-  const keyword = ref('')
-  const searchedKeyword = ref('')
-  const activeTab = ref<AddContactsTab>('user')
-  const userHasSearched = ref(false)
-  const groupHasSearched = ref(false)
-  const userList = ref<User[]>([])
-  const groupList = ref<Group[]>([])
-  const userPage = ref(1)
-  const groupPage = ref(1)
-  const userHasMore = ref(false)
-  const groupHasMore = ref(false)
-  const userSearching = ref(false)
-  const groupSearching = ref(false)
-  const userLoadingMore = ref(false)
-  const groupLoadingMore = ref(false)
-  const sendingMessageUserId = ref('')
-  const showAddFriendModal = ref(false)
-  const addFriendTargetUser = ref<User | null>(null)
-  const showAddGroupModal = ref(false)
-  const addGroupTargetGroup = ref<Group | null>(null)
-  const listScrollRef = ref<{ scrollTo: (options: { top: number }) => void; $el?: HTMLElement } | null>(null)
+const keyword = ref('')
+const searchedKeyword = ref('')
+const activeTab = ref<AddContactsTab>('user')
+const userHasSearched = ref(false)
+const groupHasSearched = ref(false)
+const userList = ref<User[]>([])
+const groupList = ref<Group[]>([])
+const userPage = ref(1)
+const groupPage = ref(1)
+const userHasMore = ref(false)
+const groupHasMore = ref(false)
+const userSearching = ref(false)
+const groupSearching = ref(false)
+const userLoadingMore = ref(false)
+const groupLoadingMore = ref(false)
+const sendingMessageUserId = ref('')
+const showAddFriendModal = ref(false)
+const addFriendTargetUser = ref<User | null>(null)
+const showAddGroupModal = ref(false)
+const addGroupTargetGroup = ref<Group | null>(null)
+const listScrollRef = ref<{ scrollTo: (options: { top: number }) => void; $el?: HTMLElement } | null>(null)
 
-  let userSearchSeq = 0
-  let groupSearchSeq = 0
+let userSearchSeq = 0
+let groupSearchSeq = 0
 
-  const currentUserId = computed(() => userStore.userInfo?.id || userStore.authInfo?.userId || '')
+const currentUserId = computed(() => userStore.userInfo?.id || userStore.authInfo?.userId || '')
 
-  const isCurrentUser = (userId: string) => userId === currentUserId.value
+const isCurrentUser = (userId: string) => userId === currentUserId.value
 
-  const tabs: { key: AddContactsTab; labelKey: string }[] = [
-    { key: 'user', labelKey: 'addContacts.tabs.user' },
-    { key: 'group', labelKey: 'addContacts.tabs.group' }
-  ]
+const tabs: { key: AddContactsTab; labelKey: string }[] = [
+  { key: 'user', labelKey: 'addContacts.tabs.user' },
+  { key: 'group', labelKey: 'addContacts.tabs.group' }
+]
 
-  const isSearching = computed(() => {
-    return activeTab.value === 'user' ? userSearching.value : groupSearching.value
+const isSearching = computed(() => {
+  return activeTab.value === 'user' ? userSearching.value : groupSearching.value
+})
+
+const isLoadingMore = computed(() => {
+  return activeTab.value === 'user' ? userLoadingMore.value : groupLoadingMore.value
+})
+
+const showEmptyHint = computed(() => {
+  if (isLoadingMore.value) return false
+  if (activeTab.value === 'user') {
+    if (userSearching.value) return false
+    if (!userHasSearched.value) return true
+    return userList.value.length === 0
+  }
+  if (groupSearching.value) return false
+  if (!groupHasSearched.value) return true
+  return groupList.value.length === 0
+})
+
+const emptyDescription = computed(() => {
+  if (activeTab.value === 'user') {
+    return userHasSearched.value ? t('addContacts.noResultUser') : t('addContacts.empty')
+  }
+  return groupHasSearched.value ? t('addContacts.noResultGroup') : t('addContacts.empty')
+})
+
+const resetListScroll = () => {
+  nextTick(() => {
+    listScrollRef.value?.scrollTo({ top: 0 })
   })
+}
 
-  const isLoadingMore = computed(() => {
-    return activeTab.value === 'user' ? userLoadingMore.value : groupLoadingMore.value
-  })
+const getListScrollContainer = () => {
+  const root = listScrollRef.value?.$el
+  if (!(root instanceof HTMLElement)) return null
+  return root.querySelector<HTMLElement>('.n-scrollbar-container')
+}
 
-  const showEmptyHint = computed(() => {
-    if (isLoadingMore.value) return false
-    if (activeTab.value === 'user') {
-      if (userSearching.value) return false
-      if (!userHasSearched.value) return true
-      return userList.value.length === 0
-    }
-    if (groupSearching.value) return false
-    if (!groupHasSearched.value) return true
-    return groupList.value.length === 0
-  })
+const tryFillList = () => {
+  const container = getListScrollContainer()
+  if (!container) return
 
-  const emptyDescription = computed(() => {
-    if (activeTab.value === 'user') {
-      return userHasSearched.value ? t('addContacts.noResultUser') : t('addContacts.empty')
-    }
-    return groupHasSearched.value ? t('addContacts.noResultGroup') : t('addContacts.empty')
-  })
+  const distance = container.scrollHeight - container.scrollTop - container.clientHeight
+  if (distance > SCROLL_BOTTOM_THRESHOLD) return
 
-  const resetListScroll = () => {
-    nextTick(() => {
-      listScrollRef.value?.scrollTo({ top: 0 })
-    })
+  if (activeTab.value === 'user') {
+    if (userHasMore.value) loadUsers(false)
+    return
+  }
+  if (groupHasMore.value) loadGroups(false)
+}
+
+const onListScroll = (e: Event) => {
+  const target = e.target
+  if (!(target instanceof HTMLElement)) return
+
+  const distance = target.scrollHeight - target.scrollTop - target.clientHeight
+  if (distance > SCROLL_BOTTOM_THRESHOLD) return
+
+  if (activeTab.value === 'user') {
+    loadUsers(false)
+    return
+  }
+  loadGroups(false)
+}
+
+const loadUsers = (reset: boolean) => {
+  const trimmed = keyword.value.trim()
+  if (!trimmed) {
+    userList.value = []
+    searchedKeyword.value = ''
+    userHasSearched.value = false
+    userHasMore.value = false
+    userPage.value = 1
+    return
   }
 
-  const getListScrollContainer = () => {
-    const root = listScrollRef.value?.$el
-    if (!(root instanceof HTMLElement)) return null
-    return root.querySelector<HTMLElement>('.n-scrollbar-container')
+  if (!reset) {
+    if (!userHasMore.value || userSearching.value || userLoadingMore.value) return
+    userLoadingMore.value = true
+  } else {
+    searchedKeyword.value = trimmed
+    userPage.value = 1
+    userHasMore.value = false
   }
 
-  const tryFillList = () => {
-    const container = getListScrollContainer()
-    if (!container) return
+  const seq = reset ? ++userSearchSeq : userSearchSeq
+  const page = reset ? 1 : userPage.value + 1
+  if (reset) userSearching.value = true
 
-    const distance = container.scrollHeight - container.scrollTop - container.clientHeight
-    if (distance > SCROLL_BOTTOM_THRESHOLD) return
-
-    if (activeTab.value === 'user') {
-      if (userHasMore.value) loadUsers(false)
-      return
-    }
-    if (groupHasMore.value) loadGroups(false)
-  }
-
-  const onListScroll = (e: Event) => {
-    const target = e.target
-    if (!(target instanceof HTMLElement)) return
-
-    const distance = target.scrollHeight - target.scrollTop - target.clientHeight
-    if (distance > SCROLL_BOTTOM_THRESHOLD) return
-
-    if (activeTab.value === 'user') {
-      loadUsers(false)
-      return
-    }
-    loadGroups(false)
-  }
-
-  const loadUsers = (reset: boolean) => {
-    const trimmed = keyword.value.trim()
-    if (!trimmed) {
-      userList.value = []
-      searchedKeyword.value = ''
-      userHasSearched.value = false
-      userHasMore.value = false
-      userPage.value = 1
-      return
-    }
-
-    if (!reset) {
-      if (!userHasMore.value || userSearching.value || userLoadingMore.value) return
-      userLoadingMore.value = true
-    } else {
-      searchedKeyword.value = trimmed
-      userPage.value = 1
-      userHasMore.value = false
-    }
-
-    const seq = reset ? ++userSearchSeq : userSearchSeq
-    const page = reset ? 1 : userPage.value + 1
-    if (reset) userSearching.value = true
-
-    userApi
-      .search({ keyword: trimmed, page, pageSize: SEARCH_PAGE_SIZE })
-      .then((res) => {
-        if (reset && seq !== userSearchSeq) return
-        if (res.code === 0 && res.data) {
-          if (reset) {
-            userList.value = res.data.records
-            resetListScroll()
-          } else {
-            userList.value.push(...res.data.records)
-          }
-          userPage.value = res.data.page
-          userHasMore.value = res.data.page < res.data.totalPage
-          userHasSearched.value = true
+  userApi
+    .search({ keyword: trimmed, page, pageSize: SEARCH_PAGE_SIZE })
+    .then((res) => {
+      if (reset && seq !== userSearchSeq) return
+      if (res.code === 0 && res.data) {
+        if (reset) {
+          userList.value = res.data.records
+          resetListScroll()
         } else {
-          if (reset) userList.value = []
-          if (res.msg) window.$message.error(res.msg)
+          userList.value.push(...res.data.records)
         }
-      })
-      .finally(() => {
-        if (reset && seq !== userSearchSeq) return
-        userSearching.value = false
-        userLoadingMore.value = false
-        nextTick(() => {
-          if (userHasMore.value) tryFillList()
-        })
-      })
-  }
-
-  const loadGroups = (reset: boolean) => {
-    const trimmed = keyword.value.trim()
-    if (!trimmed) {
-      groupList.value = []
-      searchedKeyword.value = ''
-      groupHasSearched.value = false
-      groupHasMore.value = false
-      groupPage.value = 1
-      return
-    }
-
-    if (!reset) {
-      if (!groupHasMore.value || groupSearching.value || groupLoadingMore.value) return
-      groupLoadingMore.value = true
-    } else {
-      searchedKeyword.value = trimmed
-      groupPage.value = 1
-      groupHasMore.value = false
-    }
-
-    const seq = reset ? ++groupSearchSeq : groupSearchSeq
-    const page = reset ? 1 : groupPage.value + 1
-    if (reset) groupSearching.value = true
-
-    groupApi
-      .search({ keyword: trimmed, page, pageSize: SEARCH_PAGE_SIZE })
-      .then((res) => {
-        if (reset && seq !== groupSearchSeq) return
-        if (res.code === 0 && res.data) {
-          if (reset) {
-            groupList.value = res.data.records
-            resetListScroll()
-          } else {
-            groupList.value.push(...res.data.records)
-          }
-          groupPage.value = res.data.page
-          groupHasMore.value = res.data.page < res.data.totalPage
-          groupHasSearched.value = true
-        } else {
-          if (reset) groupList.value = []
-          if (res.msg) window.$message.error(res.msg)
-        }
-      })
-      .finally(() => {
-        if (reset && seq !== groupSearchSeq) return
-        groupSearching.value = false
-        groupLoadingMore.value = false
-        nextTick(() => {
-          if (groupHasMore.value) tryFillList()
-        })
-      })
-  }
-
-  const searchUsers = () => {
-    loadUsers(true)
-  }
-
-  const searchGroups = () => {
-    loadGroups(true)
-  }
-
-  const onSearch = () => {
-    if (activeTab.value === 'user') {
-      searchUsers()
-      return
-    }
-    searchGroups()
-  }
-
-  const onSendMessage = (userId: string) => {
-    if (sendingMessageUserId.value || !userId) return
-
-    sendingMessageUserId.value = userId
-    chatApi.create({ peerId: userId, sceneType: SceneType.User }).then((res) => {
-      if (res.code !== 0 || !res.data) {
-        window.$message.error(res.msg)
-        sendingMessageUserId.value = ''
-        return
+        userPage.value = res.data.page
+        userHasMore.value = res.data.page < res.data.totalPage
+        userHasSearched.value = true
+      } else {
+        if (reset) userList.value = []
+        if (res.msg) window.$message.error(res.msg)
       }
-
-      const chatId = res.data.id
-      return chatStore
-        .loadList()
-        .then(() => {
-          chatStore.setSelectedChatId(chatId)
-          chatStore.markReopen()
-          homeTabStore.setActiveTabId('message')
-          homeTabStore.setTabPayload('message', { chatId })
-          return openAndFocusWindow(HOME_WINDOW_LABEL)
-        })
-        .finally(() => {
-          sendingMessageUserId.value = ''
-        })
     })
+    .finally(() => {
+      if (reset && seq !== userSearchSeq) return
+      userSearching.value = false
+      userLoadingMore.value = false
+      nextTick(() => {
+        if (userHasMore.value) tryFillList()
+      })
+    })
+}
+
+const loadGroups = (reset: boolean) => {
+  const trimmed = keyword.value.trim()
+  if (!trimmed) {
+    groupList.value = []
+    searchedKeyword.value = ''
+    groupHasSearched.value = false
+    groupHasMore.value = false
+    groupPage.value = 1
+    return
   }
 
-  const onUserAction = (item: User) => {
-    if (isCurrentUser(item.id)) {
-      onSendMessage(item.id)
+  if (!reset) {
+    if (!groupHasMore.value || groupSearching.value || groupLoadingMore.value) return
+    groupLoadingMore.value = true
+  } else {
+    searchedKeyword.value = trimmed
+    groupPage.value = 1
+    groupHasMore.value = false
+  }
+
+  const seq = reset ? ++groupSearchSeq : groupSearchSeq
+  const page = reset ? 1 : groupPage.value + 1
+  if (reset) groupSearching.value = true
+
+  groupApi
+    .search({ keyword: trimmed, page, pageSize: SEARCH_PAGE_SIZE })
+    .then((res) => {
+      if (reset && seq !== groupSearchSeq) return
+      if (res.code === 0 && res.data) {
+        if (reset) {
+          groupList.value = res.data.records
+          resetListScroll()
+        } else {
+          groupList.value.push(...res.data.records)
+        }
+        groupPage.value = res.data.page
+        groupHasMore.value = res.data.page < res.data.totalPage
+        groupHasSearched.value = true
+      } else {
+        if (reset) groupList.value = []
+        if (res.msg) window.$message.error(res.msg)
+      }
+    })
+    .finally(() => {
+      if (reset && seq !== groupSearchSeq) return
+      groupSearching.value = false
+      groupLoadingMore.value = false
+      nextTick(() => {
+        if (groupHasMore.value) tryFillList()
+      })
+    })
+}
+
+const searchUsers = () => {
+  loadUsers(true)
+}
+
+const searchGroups = () => {
+  loadGroups(true)
+}
+
+const onSearch = () => {
+  if (activeTab.value === 'user') {
+    searchUsers()
+    return
+  }
+  searchGroups()
+}
+
+const onSendMessage = (userId: string) => {
+  if (sendingMessageUserId.value || !userId) return
+
+  sendingMessageUserId.value = userId
+  chatApi.create({ peerId: userId, sceneType: SceneType.User }).then((res) => {
+    if (res.code !== 0 || !res.data) {
+      window.$message.error(res.msg)
+      sendingMessageUserId.value = ''
       return
     }
-    addFriendTargetUser.value = item
-    showAddFriendModal.value = true
-  }
 
-  const onGroupAction = (item: Group) => {
-    addGroupTargetGroup.value = item
-    showAddGroupModal.value = true
-  }
-
-  watch(activeTab, (tab) => {
-    if (!keyword.value.trim()) return
-    if (tab === 'user') {
-      searchUsers()
-      return
-    }
-    searchGroups()
+    const chatId = res.data.id
+    return chatStore
+      .loadList()
+      .then(() => {
+        chatStore.setSelectedChatId(chatId)
+        chatStore.markReopen()
+        homeTabStore.setActiveTabId('message')
+        homeTabStore.setTabPayload('message', { chatId })
+        return openAndFocusWindow(HOME_WINDOW_LABEL)
+      })
+      .finally(() => {
+        sendingMessageUserId.value = ''
+      })
   })
+}
 
-  onMounted(() => {
-    nextTick(() => {
-      ShowCurrentWindow()
-    })
+const onUserAction = (item: User) => {
+  if (isCurrentUser(item.id)) {
+    onSendMessage(item.id)
+    return
+  }
+  addFriendTargetUser.value = item
+  showAddFriendModal.value = true
+}
+
+const onGroupAction = (item: Group) => {
+  addGroupTargetGroup.value = item
+  showAddGroupModal.value = true
+}
+
+watch(activeTab, (tab) => {
+  if (!keyword.value.trim()) return
+  if (tab === 'user') {
+    searchUsers()
+    return
+  }
+  searchGroups()
+})
+
+onMounted(() => {
+  nextTick(() => {
+    ShowCurrentWindow()
   })
+})
 </script>
 
 <style scoped lang="scss">

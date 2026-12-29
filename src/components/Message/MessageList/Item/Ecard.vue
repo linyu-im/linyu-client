@@ -36,116 +36,116 @@
 </template>
 
 <script setup lang="ts">
-  import { useDismissOnScroll } from '@/composables/useDismissOnScroll'
-  import { useEscapeOverlay } from '@/composables/useEscapeOverlayStack'
-  import { useChatStore } from '@/stores/chat/chat'
-  import type { ECardContent } from '@/types/api/message'
-  import type { CSSProperties } from 'vue'
-  import { useI18n } from 'vue-i18n'
+import { useDismissOnScroll } from '@/composables/useDismissOnScroll'
+import { useEscapeOverlay } from '@/composables/useEscapeOverlayStack'
+import { useChatStore } from '@/stores/chat/chat'
+import type { ECardContent } from '@/types/api/message'
+import type { CSSProperties } from 'vue'
+import { useI18n } from 'vue-i18n'
 
-  const props = defineProps<{
-    content: ECardContent
-  }>()
+const props = defineProps<{
+  content: ECardContent
+}>()
 
-  const { t } = useI18n()
-  const chatStore = useChatStore()
+const { t } = useI18n()
+const chatStore = useChatStore()
 
-  interface PopoverInst {
-    syncPosition: () => void
+interface PopoverInst {
+  syncPosition: () => void
+}
+
+const profileContentStyle: CSSProperties = {
+  maxHeight: 'calc(100vh - 16px)',
+  padding: 0,
+  background: 'var(--bg-primary-color)',
+  borderRadius: '10px',
+  overflow: 'hidden'
+}
+
+const popoverRef = ref<PopoverInst | null>(null)
+const ecardRef = ref<HTMLElement | null>(null)
+const profileVisible = ref(false)
+const profileX = ref(0)
+const profileY = ref(0)
+const editProfileShow = ref(false)
+const addFriendShow = ref(false)
+const childModalBlocking = computed(() => editProfileShow.value || addFriendShow.value)
+
+const onEditProfileShow = (show: boolean) => {
+  editProfileShow.value = show
+}
+
+const onAddFriendShow = (show: boolean) => {
+  addFriendShow.value = show
+}
+
+const openProfileAt = (x: number, y: number) => {
+  profileX.value = x
+  profileY.value = y
+  profileVisible.value = true
+  syncProfilePosition()
+}
+
+const onEcardClick = (e: MouseEvent) => {
+  if (!props.content.userId) return
+  openProfileAt(e.clientX, e.clientY)
+}
+
+const onPopoverClickOutside = (e: MouseEvent) => {
+  if (childModalBlocking.value) return
+  const target = e.target as Node | null
+  if (target && ecardRef.value?.contains(target)) return
+  closeProfile()
+}
+
+const syncProfilePosition = () => {
+  nextTick(() => {
+    popoverRef.value?.syncPosition()
+  })
+}
+
+const onResizeSync = () => {
+  syncProfilePosition()
+}
+
+const closeProfile = () => {
+  if (childModalBlocking.value) return
+  profileVisible.value = false
+  if (document.activeElement instanceof HTMLElement) {
+    document.activeElement.blur()
   }
+}
 
-  const profileContentStyle: CSSProperties = {
-    maxHeight: 'calc(100vh - 16px)',
-    padding: 0,
-    background: 'var(--bg-primary-color)',
-    borderRadius: '10px',
-    overflow: 'hidden'
-  }
-
-  const popoverRef = ref<PopoverInst | null>(null)
-  const ecardRef = ref<HTMLElement | null>(null)
-  const profileVisible = ref(false)
-  const profileX = ref(0)
-  const profileY = ref(0)
-  const editProfileShow = ref(false)
-  const addFriendShow = ref(false)
-  const childModalBlocking = computed(() => editProfileShow.value || addFriendShow.value)
-
-  const onEditProfileShow = (show: boolean) => {
-    editProfileShow.value = show
-  }
-
-  const onAddFriendShow = (show: boolean) => {
-    addFriendShow.value = show
-  }
-
-  const openProfileAt = (x: number, y: number) => {
-    profileX.value = x
-    profileY.value = y
-    profileVisible.value = true
+const onProfileShowChange = (show: boolean) => {
+  if (show) {
     syncProfilePosition()
+    return
   }
 
-  const onEcardClick = (e: MouseEvent) => {
-    if (!props.content.userId) return
-    openProfileAt(e.clientX, e.clientY)
-  }
+  editProfileShow.value = false
+  addFriendShow.value = false
+  window.removeEventListener('resize', onResizeSync)
+}
 
-  const onPopoverClickOutside = (e: MouseEvent) => {
-    if (childModalBlocking.value) return
-    const target = e.target as Node | null
-    if (target && ecardRef.value?.contains(target)) return
+watch(profileVisible, (show) => {
+  if (show) {
+    window.addEventListener('resize', onResizeSync, { passive: true })
+  }
+})
+
+useEscapeOverlay(closeProfile, profileVisible)
+useDismissOnScroll(closeProfile, profileVisible)
+
+watch(
+  () => chatStore.reopenTick,
+  () => {
     closeProfile()
   }
+)
 
-  const syncProfilePosition = () => {
-    nextTick(() => {
-      popoverRef.value?.syncPosition()
-    })
-  }
-
-  const onResizeSync = () => {
-    syncProfilePosition()
-  }
-
-  const closeProfile = () => {
-    if (childModalBlocking.value) return
-    profileVisible.value = false
-    if (document.activeElement instanceof HTMLElement) {
-      document.activeElement.blur()
-    }
-  }
-
-  const onProfileShowChange = (show: boolean) => {
-    if (show) {
-      syncProfilePosition()
-      return
-    }
-
-    editProfileShow.value = false
-    addFriendShow.value = false
-    window.removeEventListener('resize', onResizeSync)
-  }
-
-  watch(profileVisible, (show) => {
-    if (show) {
-      window.addEventListener('resize', onResizeSync, { passive: true })
-    }
-  })
-
-  useEscapeOverlay(closeProfile, profileVisible)
-  useDismissOnScroll(closeProfile, profileVisible)
-
-  watch(
-    () => chatStore.reopenTick,
-    () => {
-      closeProfile()
-    }
-  )
-
-  onBeforeUnmount(() => {
-    window.removeEventListener('resize', onResizeSync)
-  })
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', onResizeSync)
+})
 </script>
 
 <style scoped lang="scss">

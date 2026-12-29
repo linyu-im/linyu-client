@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vue-tsc --noEmit && vite build",
+    "test": "node --test tests/*.test.cjs",
     "preview": "vite preview",
     "tauri": "tauri",
     "lint": "biome check .",
@@ -16,7 +17,7 @@
     "type-check": "vue-tsc --noEmit",
     "check": "pnpm lint && pnpm type-check",
     "prepare": "husky",
-    "format:vue": "pnpm dlx prettier --write \"src/**/*.vue\"",
+    "format:vue": "prettier --write \"src/**/*.vue\" && biome format --write --config-path=biome.vue.jsonc src",
     "format:all": "pnpm lint:fix && pnpm format:vue"
   },
   "dependencies": {

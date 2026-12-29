@@ -5,77 +5,77 @@
 </template>
 
 <script setup lang="ts">
-  import { onBeforeUnmount, watch } from 'vue'
-  import { EditorContent, useEditor } from '@tiptap/vue-3'
-  import { generateJSON } from '@tiptap/html'
-  import { createAiReaderExtensions } from './utils/readerExtensions'
-  import { aiMarkdownToHtml } from './utils/markdown'
-  import 'katex/dist/katex.min.css'
+import { onBeforeUnmount, watch } from 'vue'
+import { EditorContent, useEditor } from '@tiptap/vue-3'
+import { generateJSON } from '@tiptap/html'
+import { createAiReaderExtensions } from './utils/readerExtensions'
+import { aiMarkdownToHtml } from './utils/markdown'
+import 'katex/dist/katex.min.css'
 
-  const props = withDefaults(
-    defineProps<{
-      content?: string
-      streaming?: boolean
-    }>(),
-    {
-      content: '',
-      streaming: false
-    }
-  )
-
-  const extensions = createAiReaderExtensions()
-
-  const editor = useEditor({
-    editable: false,
-    extensions,
+const props = withDefaults(
+  defineProps<{
+    content?: string
+    streaming?: boolean
+  }>(),
+  {
     content: '',
-    editorProps: {
-      attributes: {
-        class: 'ai-message-body__prose'
-      }
-    }
-  })
+    streaming: false
+  }
+)
 
-  let syncRaf = 0
-  let lastSerialized = ''
+const extensions = createAiReaderExtensions()
 
-  const syncContent = (raw: string) => {
-    const inst = editor.value
-    if (!inst) return
-
-    const source = raw ?? ''
-    if (source === lastSerialized && !props.streaming) return
-
-    try {
-      const html = aiMarkdownToHtml(source)
-      const json = generateJSON(html, extensions)
-      inst.commands.setContent(json, { emitUpdate: false })
-      lastSerialized = source
-    } catch {
-      inst.commands.setContent(
-        {
-          type: 'doc',
-          content: [{ type: 'paragraph', content: [{ type: 'text', text: source }] }]
-        },
-        { emitUpdate: false }
-      )
-      lastSerialized = source
+const editor = useEditor({
+  editable: false,
+  extensions,
+  content: '',
+  editorProps: {
+    attributes: {
+      class: 'ai-message-body__prose'
     }
   }
+})
 
-  watch(
-    () => props.content,
-    (val) => {
-      cancelAnimationFrame(syncRaf)
-      syncRaf = requestAnimationFrame(() => syncContent(val))
-    },
-    { immediate: true }
-  )
+let syncRaf = 0
+let lastSerialized = ''
 
-  onBeforeUnmount(() => {
+const syncContent = (raw: string) => {
+  const inst = editor.value
+  if (!inst) return
+
+  const source = raw ?? ''
+  if (source === lastSerialized && !props.streaming) return
+
+  try {
+    const html = aiMarkdownToHtml(source)
+    const json = generateJSON(html, extensions)
+    inst.commands.setContent(json, { emitUpdate: false })
+    lastSerialized = source
+  } catch {
+    inst.commands.setContent(
+      {
+        type: 'doc',
+        content: [{ type: 'paragraph', content: [{ type: 'text', text: source }] }]
+      },
+      { emitUpdate: false }
+    )
+    lastSerialized = source
+  }
+}
+
+watch(
+  () => props.content,
+  (val) => {
     cancelAnimationFrame(syncRaf)
-    editor.value?.destroy()
-  })
+    syncRaf = requestAnimationFrame(() => syncContent(val))
+  },
+  { immediate: true }
+)
+
+onBeforeUnmount(() => {
+  cancelAnimationFrame(syncRaf)
+  editor.value?.destroy()
+})
 </script>
 
 <style lang="scss">

@@ -408,948 +408,946 @@
 </template>
 
 <script setup lang="ts">
-  import { spaceApi } from '@/api'
-  import CloudDriveCategories from '@/components/CloudDrive/CloudDriveCategories.vue'
-  import CloudDriveDownloadModal from '@/components/CloudDrive/CloudDriveDownloadModal.vue'
-  import CloudDriveFileDetailModal from '@/components/CloudDrive/CloudDriveFileDetailModal.vue'
-  import CloudDriveHeader from '@/components/CloudDrive/CloudDriveHeader.vue'
-  import CloudDriveMoveModal from '@/components/CloudDrive/CloudDriveMoveModal.vue'
-  import { useForwardMessageModal } from '@/composables/useForwardMessageModal'
-  import { SceneType } from '@/constants/common'
-  import { SpaceRootParentId } from '@/constants/space'
-  import { useSpaceUploadStore } from '@/stores/cloudDrive/spaceUpload'
-  import { useUserStore } from '@/stores/user/user'
-  import type { CloudShareItem, Message } from '@/types/api/message'
-  import { type SpaceFile } from '@/types/api/space'
-  import { createFilePreviewWindow } from '@/utils/desktop/window'
-  import { getFilePath, getFileSize, pickFiles, readPathAsFile } from '@/utils/file/filePick'
-  import { getDriveListFileIconUrl, getFileExtension, getFolderIconUrl } from '@/utils/file/fileIcon'
-  import {
-    formatPreviewLimit,
-    isFilePreviewTooLarge,
-    normalizeFileExtension,
-    resolveFilePreviewConfig
-  } from '@/utils/file/filePreview'
-  import { filterExistingFilePaths, listenOsFileDrop } from '@/utils/file/nativeFileDrop'
-  import { recordSpaceFileRecentAccess } from '@/utils/file/spaceRecentAccess'
-  import { enqueueSpaceDownloads, initSpaceDownloadManager } from '@/utils/file/spaceDownloadManager'
-  import { enqueueSpaceUploads, initSpaceUploadManager } from '@/utils/file/spaceUploadManager'
-  import type { DropdownOption } from 'naive-ui'
-  import { storeToRefs } from 'pinia'
-  import { useI18n } from 'vue-i18n'
+import { spaceApi } from '@/api'
+import CloudDriveCategories from '@/components/CloudDrive/CloudDriveCategories.vue'
+import CloudDriveDownloadModal from '@/components/CloudDrive/CloudDriveDownloadModal.vue'
+import CloudDriveFileDetailModal from '@/components/CloudDrive/CloudDriveFileDetailModal.vue'
+import CloudDriveHeader from '@/components/CloudDrive/CloudDriveHeader.vue'
+import CloudDriveMoveModal from '@/components/CloudDrive/CloudDriveMoveModal.vue'
+import { useForwardMessageModal } from '@/composables/useForwardMessageModal'
+import { SceneType } from '@/constants/common'
+import { SpaceRootParentId } from '@/constants/space'
+import { useSpaceUploadStore } from '@/stores/cloudDrive/spaceUpload'
+import { useUserStore } from '@/stores/user/user'
+import type { CloudShareItem, Message } from '@/types/api/message'
+import { type SpaceFile } from '@/types/api/space'
+import { createFilePreviewWindow } from '@/utils/desktop/window'
+import { getFilePath, getFileSize, pickFiles, readPathAsFile } from '@/utils/file/filePick'
+import { getDriveListFileIconUrl, getFileExtension, getFolderIconUrl } from '@/utils/file/fileIcon'
+import {
+  formatPreviewLimit,
+  isFilePreviewTooLarge,
+  normalizeFileExtension,
+  resolveFilePreviewConfig
+} from '@/utils/file/filePreview'
+import { filterExistingFilePaths, listenOsFileDrop } from '@/utils/file/nativeFileDrop'
+import { recordSpaceFileRecentAccess } from '@/utils/file/spaceRecentAccess'
+import { enqueueSpaceDownloads, initSpaceDownloadManager } from '@/utils/file/spaceDownloadManager'
+import { enqueueSpaceUploads, initSpaceUploadManager } from '@/utils/file/spaceUploadManager'
+import type { DropdownOption } from 'naive-ui'
+import { storeToRefs } from 'pinia'
+import { useI18n } from 'vue-i18n'
 
-  type ViewMode = 'list' | 'grid'
-  type SortKey = 'name' | 'type' | 'modified' | 'size'
-  type SortOrder = 'asc' | 'desc'
+type ViewMode = 'list' | 'grid'
+type SortKey = 'name' | 'type' | 'modified' | 'size'
+type SortOrder = 'asc' | 'desc'
 
-  interface PathSegment {
-    id: string
-    label: string
-    current?: boolean
-  }
+interface PathSegment {
+  id: string
+  label: string
+  current?: boolean
+}
 
-  type PathSegmentDisplay = PathSegment & { itemKey: string }
+type PathSegmentDisplay = PathSegment & { itemKey: string }
 
-  type PathEllipsisDisplay = {
-    itemKey: 'ellipsis'
-    type: 'ellipsis'
-    hidden: PathSegment[]
-  }
+type PathEllipsisDisplay = {
+  itemKey: 'ellipsis'
+  type: 'ellipsis'
+  hidden: PathSegment[]
+}
 
-  type DisplayPathItem = PathSegmentDisplay | PathEllipsisDisplay
+type DisplayPathItem = PathSegmentDisplay | PathEllipsisDisplay
 
-  interface Props {
-    searchKeyword?: string
-    title: string
-    storageUsed: string
-    storageTotal: string
-    storagePercent: number
-  }
+interface Props {
+  searchKeyword?: string
+  title: string
+  storageUsed: string
+  storageTotal: string
+  storagePercent: number
+}
 
-  const props = withDefaults(defineProps<Props>(), {
-    searchKeyword: ''
-  })
+const props = withDefaults(defineProps<Props>(), {
+  searchKeyword: ''
+})
 
-  const PATH_MAX_VISIBLE = 3
-  const PATH_HEAD_COUNT = 1
-  const PATH_TAIL_COUNT = 2
-  const PATH_EXCLUDED_IDS = new Set(['drive'])
-  const IMAGE_EXTS = new Set(['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'svg', 'ico', 'heic', 'heif'])
-  const ARCHIVE_EXTS = new Set(['zip', 'rar', '7z', 'tar', 'gz', 'tgz', 'bz2', 'xz'])
+const PATH_MAX_VISIBLE = 3
+const PATH_HEAD_COUNT = 1
+const PATH_TAIL_COUNT = 2
+const PATH_EXCLUDED_IDS = new Set(['drive'])
+const IMAGE_EXTS = new Set(['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'svg', 'ico', 'heic', 'heif'])
+const ARCHIVE_EXTS = new Set(['zip', 'rar', '7z', 'tar', 'gz', 'tgz', 'bz2', 'xz'])
 
-  const { t } = useI18n()
-  const dialog = useDialog()
-  const userStore = useUserStore()
-  const { openForwardMessageModal } = useForwardMessageModal()
-  const spaceUploadStore = useSpaceUploadStore()
-  const { completedVersion } = storeToRefs(spaceUploadStore)
+const { t } = useI18n()
+const dialog = useDialog()
+const userStore = useUserStore()
+const { openForwardMessageModal } = useForwardMessageModal()
+const spaceUploadStore = useSpaceUploadStore()
+const { completedVersion } = storeToRefs(spaceUploadStore)
 
-  const emit = defineEmits<{
-    deleted: []
-    uploaded: []
-  }>()
+const emit = defineEmits<{
+  deleted: []
+  uploaded: []
+}>()
 
-  const viewMode = ref<ViewMode>('list')
-  const sortKey = ref<SortKey | null>(null)
-  const sortOrder = ref<SortOrder>('asc')
-  const selectedFileIds = ref(new Set<string>())
-  const currentFolderId = ref<string>(SpaceRootParentId)
-  const folderStack = ref<PathSegment[]>([])
-  const fileList = ref<SpaceFile[]>([])
-  const filesLoading = ref(false)
-  const deletingFiles = ref(false)
-  const creatingFolder = ref(false)
-  const creatingFolderName = ref('')
-  const creatingFolderTime = ref('')
-  const creatingFolderSubmitting = ref(false)
-  const createFolderInputRef = ref<HTMLInputElement | null>(null)
-  const renamingFileId = ref('')
-  const renamingFileName = ref('')
-  const renamingSubmitting = ref(false)
-  const renameInputRef = ref<HTMLInputElement | null>(null)
-  const categoriesRef = ref<InstanceType<typeof CloudDriveCategories> | null>(null)
-  const downloadModalVisible = ref(false)
-  const downloadModalFiles = ref<SpaceFile[]>([])
-  const moveModalVisible = ref(false)
-  const moveModalFileIds = ref<string[]>([])
-  const detailModalVisible = ref(false)
-  const detailModalFileId = ref('')
-  let skipCreateFolderBlur = false
-  let skipRenameBlur = false
-  let renamingOriginalName = ''
+const viewMode = ref<ViewMode>('list')
+const sortKey = ref<SortKey | null>(null)
+const sortOrder = ref<SortOrder>('asc')
+const selectedFileIds = ref(new Set<string>())
+const currentFolderId = ref<string>(SpaceRootParentId)
+const folderStack = ref<PathSegment[]>([])
+const fileList = ref<SpaceFile[]>([])
+const filesLoading = ref(false)
+const deletingFiles = ref(false)
+const creatingFolder = ref(false)
+const creatingFolderName = ref('')
+const creatingFolderTime = ref('')
+const creatingFolderSubmitting = ref(false)
+const createFolderInputRef = ref<HTMLInputElement | null>(null)
+const renamingFileId = ref('')
+const renamingFileName = ref('')
+const renamingSubmitting = ref(false)
+const renameInputRef = ref<HTMLInputElement | null>(null)
+const categoriesRef = ref<InstanceType<typeof CloudDriveCategories> | null>(null)
+const downloadModalVisible = ref(false)
+const downloadModalFiles = ref<SpaceFile[]>([])
+const moveModalVisible = ref(false)
+const moveModalFileIds = ref<string[]>([])
+const detailModalVisible = ref(false)
+const detailModalFileId = ref('')
+let skipCreateFolderBlur = false
+let skipRenameBlur = false
+let renamingOriginalName = ''
 
-  const currentUserId = computed(() => userStore.authInfo.userId)
-  const folderIconSrc = getFolderIconUrl()
+const currentUserId = computed(() => userStore.authInfo.userId)
+const folderIconSrc = getFolderIconUrl()
 
-  const padTime = (value: number, length = 2) => String(value).padStart(length, '0')
+const padTime = (value: number, length = 2) => String(value).padStart(length, '0')
 
-  const formatDateTimeMinute = (date: Date) =>
-    `${date.getFullYear()}-${padTime(date.getMonth() + 1)}-${padTime(date.getDate())} ${padTime(date.getHours())}:${padTime(date.getMinutes())}`
+const formatDateTimeMinute = (date: Date) =>
+  `${date.getFullYear()}-${padTime(date.getMonth() + 1)}-${padTime(date.getDate())} ${padTime(date.getHours())}:${padTime(date.getMinutes())}`
 
-  const buildDefaultFolderName = () => {
-    const now = new Date()
-    const stamp = `${padTime(now.getFullYear() % 100)}${padTime(now.getMonth() + 1)}${padTime(now.getDate())}-${padTime(now.getHours())}${padTime(now.getMinutes())}${padTime(now.getSeconds())}${padTime(now.getMilliseconds(), 3)}`
-    return `${t('drive.actions.newFolder')}-${stamp}`
-  }
+const buildDefaultFolderName = () => {
+  const now = new Date()
+  const stamp = `${padTime(now.getFullYear() % 100)}${padTime(now.getMonth() + 1)}${padTime(now.getDate())}-${padTime(now.getHours())}${padTime(now.getMinutes())}${padTime(now.getSeconds())}${padTime(now.getMilliseconds(), 3)}`
+  return `${t('drive.actions.newFolder')}-${stamp}`
+}
 
-  const formatBytes = (bytes: number) => {
-    if (!Number.isFinite(bytes) || bytes <= 0) return '0 B'
-    if (bytes < 1024) return `${bytes} B`
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-    if (bytes < 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`
-    if (bytes < 1024 * 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024 / 1024).toFixed(1)} GB`
-    return `${(bytes / 1024 / 1024 / 1024 / 1024).toFixed(1)} TB`
-  }
+const formatBytes = (bytes: number) => {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B'
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`
+  if (bytes < 1024 * 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024 / 1024).toFixed(1)} GB`
+  return `${(bytes / 1024 / 1024 / 1024 / 1024).toFixed(1)} TB`
+}
 
-  const fetchFileList = (parentId = currentFolderId.value) => {
-    filesLoading.value = true
-    spaceApi
-      .listSpaceUserFile({ parentId })
-      .then((res) => {
-        if (res.code === 0 && res.data) {
-          fileList.value = res.data
-        } else {
-          window.$message.error(res.msg)
-        }
-      })
-      .finally(() => {
-        filesLoading.value = false
-      })
-  }
-
-  const refresh = () => {
-    fetchFileList(currentFolderId.value)
-  }
-
-  const resetToRoot = () => {
-    if (creatingFolder.value) cancelCreateFolder()
-    if (renamingFileId.value) cancelRename()
-    folderStack.value = []
-    currentFolderId.value = SpaceRootParentId
-    selectedFileIds.value = new Set()
-    fetchFileList(SpaceRootParentId)
-  }
-
-  const normalizePathSegments = (segments: PathSegment[]) =>
-    segments.filter((segment) => !PATH_EXCLUDED_IDS.has(segment.id))
-
-  const pathSegments = computed<PathSegment[]>(() => {
-    if (currentFolderId.value === SpaceRootParentId) {
-      return [{ id: SpaceRootParentId, label: t('drive.path.allFiles'), current: true }]
-    }
-
-    return normalizePathSegments([
-      { id: SpaceRootParentId, label: t('drive.path.allFiles') },
-      ...folderStack.value.map((segment, index) => ({
-        ...segment,
-        current: index === folderStack.value.length - 1
-      }))
-    ])
-  })
-
-  const displayPathItems = computed<DisplayPathItem[]>(() => {
-    const segments = normalizePathSegments(pathSegments.value)
-    const mapped: PathSegmentDisplay[] = segments.map((segment) => ({
-      ...segment,
-      itemKey: segment.id
-    }))
-
-    if (segments.length <= PATH_MAX_VISIBLE) return mapped
-
-    const head = mapped.slice(0, PATH_HEAD_COUNT)
-    const tail = mapped.slice(-PATH_TAIL_COUNT)
-    const hidden = mapped.slice(PATH_HEAD_COUNT, -PATH_TAIL_COUNT)
-    const ellipsis: PathEllipsisDisplay = { itemKey: 'ellipsis', type: 'ellipsis', hidden }
-
-    return [...head, ellipsis, ...tail]
-  })
-
-  const ellipsisPathOptions = computed(() => {
-    const ellipsis = displayPathItems.value.find((item) => isPathEllipsis(item))
-    if (!ellipsis) return []
-    return ellipsis.hidden.map((segment) => ({
-      label: segment.label,
-      key: segment.id
-    }))
-  })
-
-  const isPathEllipsis = (item: DisplayPathItem): item is PathEllipsisDisplay => item.itemKey === 'ellipsis'
-
-  const isRootPathItem = (item: DisplayPathItem) => !isPathEllipsis(item) && item.id === SpaceRootParentId
-
-  const filteredFiles = computed(() => {
-    const keyword = props.searchKeyword.trim().toLowerCase()
-    if (!keyword) return fileList.value
-    return fileList.value.filter((file) => file.fileName.toLowerCase().includes(keyword))
-  })
-
-  const parseFileTime = (value: string) => new Date(value.replace(/-/g, '/')).getTime()
-
-  const compareFiles = (a: SpaceFile, b: SpaceFile, key: SortKey) => {
-    switch (key) {
-      case 'name':
-        return a.fileName.localeCompare(b.fileName, undefined, { sensitivity: 'base', numeric: true })
-      case 'type':
-        return getFileTypeLabel(a).localeCompare(getFileTypeLabel(b), undefined, { sensitivity: 'base' })
-      case 'modified':
-        return parseFileTime(a.updatedAt) - parseFileTime(b.updatedAt)
-      case 'size':
-        return (a.isDir ? -1 : a.fileSize) - (b.isDir ? -1 : b.fileSize)
-      default:
-        return 0
-    }
-  }
-
-  const displayedFiles = computed(() => {
-    const list = [...filteredFiles.value]
-    list.sort((a, b) => {
-      if (a.isDir !== b.isDir) return a.isDir ? -1 : 1
-      if (!sortKey.value) return a.fileName.localeCompare(b.fileName, undefined, { sensitivity: 'base', numeric: true })
-      const result = compareFiles(a, b, sortKey.value)
-      return sortOrder.value === 'asc' ? result : -result
-    })
-    return list
-  })
-
-  const toggleSort = (key: SortKey) => {
-    if (sortKey.value !== key) {
-      sortKey.value = key
-      sortOrder.value = 'asc'
-      return
-    }
-    if (sortOrder.value === 'asc') {
-      sortOrder.value = 'desc'
-      return
-    }
-    sortKey.value = null
-    sortOrder.value = 'asc'
-  }
-
-  const getSortTitle = (key: SortKey) => {
-    if (sortKey.value !== key) return t('drive.files.sortAsc')
-    if (sortOrder.value === 'asc') return t('drive.files.sortDesc')
-    return t('drive.files.sortClear')
-  }
-
-  const showFilesEmpty = computed(() => !filesLoading.value && fileList.value.length === 0 && !creatingFolder.value)
-
-  const allFilesSelected = computed(() => {
-    const list = displayedFiles.value
-    return list.length > 0 && list.every((file) => selectedFileIds.value.has(file.id))
-  })
-
-  const someFilesSelected = computed(() => displayedFiles.value.some((file) => selectedFileIds.value.has(file.id)))
-
-  const hasFileSelection = computed(() => selectedFileIds.value.size > 0)
-
-  const rowMoreOptions = computed<DropdownOption[]>(() => [
-    { label: () => t('drive.files.menu.moveTo'), key: 'moveTo' },
-    { label: () => t('drive.files.menu.rename'), key: 'rename' },
-    { label: () => t('drive.files.menu.detail'), key: 'detail' },
-    { type: 'divider', key: 'd1' },
-    { label: () => t('drive.files.menu.share'), key: 'share' },
-    { label: () => t('drive.files.menu.download'), key: 'download' },
-    { type: 'divider', key: 'd2' },
-    {
-      label: () => t('drive.files.menu.delete'),
-      key: 'delete',
-      props: { class: 'cloud-drive-files__menu-item--danger' }
-    }
-  ])
-
-  const collectDownloadableFiles = (files: SpaceFile[]) => {
-    const directFiles = files.filter((file) => !file.isDir)
-    const folders = files.filter((file) => file.isDir)
-    if (folders.length === 0) return Promise.resolve(directFiles)
-
-    return Promise.all(
-      folders.map((folder) =>
-        spaceApi.listAllSpaceUserFile({ parentId: folder.id }).then((res) => {
-          if (res.code === 0 && res.data) {
-            return res.data.filter((item) => !item.isDir)
-          }
-          window.$message.error(res.msg)
-          return [] as SpaceFile[]
-        })
-      )
-    ).then((nestedLists) => {
-      const merged = new Map<string, SpaceFile>()
-      for (const file of [...directFiles, ...nestedLists.flat()]) {
-        merged.set(file.id, file)
+const fetchFileList = (parentId = currentFolderId.value) => {
+  filesLoading.value = true
+  spaceApi
+    .listSpaceUserFile({ parentId })
+    .then((res) => {
+      if (res.code === 0 && res.data) {
+        fileList.value = res.data
+      } else {
+        window.$message.error(res.msg)
       }
-      return [...merged.values()]
     })
+    .finally(() => {
+      filesLoading.value = false
+    })
+}
+
+const refresh = () => {
+  fetchFileList(currentFolderId.value)
+}
+
+const resetToRoot = () => {
+  if (creatingFolder.value) cancelCreateFolder()
+  if (renamingFileId.value) cancelRename()
+  folderStack.value = []
+  currentFolderId.value = SpaceRootParentId
+  selectedFileIds.value = new Set()
+  fetchFileList(SpaceRootParentId)
+}
+
+const normalizePathSegments = (segments: PathSegment[]) =>
+  segments.filter((segment) => !PATH_EXCLUDED_IDS.has(segment.id))
+
+const pathSegments = computed<PathSegment[]>(() => {
+  if (currentFolderId.value === SpaceRootParentId) {
+    return [{ id: SpaceRootParentId, label: t('drive.path.allFiles'), current: true }]
   }
 
-  const openDownloadConfirm = (files: SpaceFile[]) => {
-    if (files.length === 0) return
+  return normalizePathSegments([
+    { id: SpaceRootParentId, label: t('drive.path.allFiles') },
+    ...folderStack.value.map((segment, index) => ({
+      ...segment,
+      current: index === folderStack.value.length - 1
+    }))
+  ])
+})
 
-    collectDownloadableFiles(files).then((downloadable) => {
-      if (downloadable.length === 0) return
+const displayPathItems = computed<DisplayPathItem[]>(() => {
+  const segments = normalizePathSegments(pathSegments.value)
+  const mapped: PathSegmentDisplay[] = segments.map((segment) => ({
+    ...segment,
+    itemKey: segment.id
+  }))
 
-      const withUrl = downloadable.filter((file) => (file.physicalStoragePath || '').trim())
-      if (withUrl.length === 0) {
-        window.$message.error(t('drive.download.noUrl'))
+  if (segments.length <= PATH_MAX_VISIBLE) return mapped
+
+  const head = mapped.slice(0, PATH_HEAD_COUNT)
+  const tail = mapped.slice(-PATH_TAIL_COUNT)
+  const hidden = mapped.slice(PATH_HEAD_COUNT, -PATH_TAIL_COUNT)
+  const ellipsis: PathEllipsisDisplay = { itemKey: 'ellipsis', type: 'ellipsis', hidden }
+
+  return [...head, ellipsis, ...tail]
+})
+
+const ellipsisPathOptions = computed(() => {
+  const ellipsis = displayPathItems.value.find((item) => isPathEllipsis(item))
+  if (!ellipsis) return []
+  return ellipsis.hidden.map((segment) => ({
+    label: segment.label,
+    key: segment.id
+  }))
+})
+
+const isPathEllipsis = (item: DisplayPathItem): item is PathEllipsisDisplay => item.itemKey === 'ellipsis'
+
+const isRootPathItem = (item: DisplayPathItem) => !isPathEllipsis(item) && item.id === SpaceRootParentId
+
+const filteredFiles = computed(() => {
+  const keyword = props.searchKeyword.trim().toLowerCase()
+  if (!keyword) return fileList.value
+  return fileList.value.filter((file) => file.fileName.toLowerCase().includes(keyword))
+})
+
+const parseFileTime = (value: string) => new Date(value.replace(/-/g, '/')).getTime()
+
+const compareFiles = (a: SpaceFile, b: SpaceFile, key: SortKey) => {
+  switch (key) {
+    case 'name':
+      return a.fileName.localeCompare(b.fileName, undefined, { sensitivity: 'base', numeric: true })
+    case 'type':
+      return getFileTypeLabel(a).localeCompare(getFileTypeLabel(b), undefined, { sensitivity: 'base' })
+    case 'modified':
+      return parseFileTime(a.updatedAt) - parseFileTime(b.updatedAt)
+    case 'size':
+      return (a.isDir ? -1 : a.fileSize) - (b.isDir ? -1 : b.fileSize)
+    default:
+      return 0
+  }
+}
+
+const displayedFiles = computed(() => {
+  const list = [...filteredFiles.value]
+  list.sort((a, b) => {
+    if (a.isDir !== b.isDir) return a.isDir ? -1 : 1
+    if (!sortKey.value) return a.fileName.localeCompare(b.fileName, undefined, { sensitivity: 'base', numeric: true })
+    const result = compareFiles(a, b, sortKey.value)
+    return sortOrder.value === 'asc' ? result : -result
+  })
+  return list
+})
+
+const toggleSort = (key: SortKey) => {
+  if (sortKey.value !== key) {
+    sortKey.value = key
+    sortOrder.value = 'asc'
+    return
+  }
+  if (sortOrder.value === 'asc') {
+    sortOrder.value = 'desc'
+    return
+  }
+  sortKey.value = null
+  sortOrder.value = 'asc'
+}
+
+const getSortTitle = (key: SortKey) => {
+  if (sortKey.value !== key) return t('drive.files.sortAsc')
+  if (sortOrder.value === 'asc') return t('drive.files.sortDesc')
+  return t('drive.files.sortClear')
+}
+
+const showFilesEmpty = computed(() => !filesLoading.value && fileList.value.length === 0 && !creatingFolder.value)
+
+const allFilesSelected = computed(() => {
+  const list = displayedFiles.value
+  return list.length > 0 && list.every((file) => selectedFileIds.value.has(file.id))
+})
+
+const someFilesSelected = computed(() => displayedFiles.value.some((file) => selectedFileIds.value.has(file.id)))
+
+const hasFileSelection = computed(() => selectedFileIds.value.size > 0)
+
+const rowMoreOptions = computed<DropdownOption[]>(() => [
+  { label: () => t('drive.files.menu.moveTo'), key: 'moveTo' },
+  { label: () => t('drive.files.menu.rename'), key: 'rename' },
+  { label: () => t('drive.files.menu.detail'), key: 'detail' },
+  { type: 'divider', key: 'd1' },
+  { label: () => t('drive.files.menu.share'), key: 'share' },
+  { label: () => t('drive.files.menu.download'), key: 'download' },
+  { type: 'divider', key: 'd2' },
+  {
+    label: () => t('drive.files.menu.delete'),
+    key: 'delete',
+    props: { class: 'cloud-drive-files__menu-item--danger' }
+  }
+])
+
+const collectDownloadableFiles = (files: SpaceFile[]) => {
+  const directFiles = files.filter((file) => !file.isDir)
+  const folders = files.filter((file) => file.isDir)
+  if (folders.length === 0) return Promise.resolve(directFiles)
+
+  return Promise.all(
+    folders.map((folder) =>
+      spaceApi.listAllSpaceUserFile({ parentId: folder.id }).then((res) => {
+        if (res.code === 0 && res.data) {
+          return res.data.filter((item) => !item.isDir)
+        }
+        window.$message.error(res.msg)
+        return [] as SpaceFile[]
+      })
+    )
+  ).then((nestedLists) => {
+    const merged = new Map<string, SpaceFile>()
+    for (const file of [...directFiles, ...nestedLists.flat()]) {
+      merged.set(file.id, file)
+    }
+    return [...merged.values()]
+  })
+}
+
+const openDownloadConfirm = (files: SpaceFile[]) => {
+  if (files.length === 0) return
+
+  collectDownloadableFiles(files).then((downloadable) => {
+    if (downloadable.length === 0) return
+
+    const withUrl = downloadable.filter((file) => (file.physicalStoragePath || '').trim())
+    if (withUrl.length === 0) {
+      window.$message.error(t('drive.download.noUrl'))
+      return
+    }
+    if (withUrl.length < downloadable.length) {
+      window.$message.warning(t('drive.download.noUrl'))
+    }
+    downloadModalFiles.value = withUrl
+    downloadModalVisible.value = true
+  })
+}
+
+const openDownloadForSelection = () => {
+  const selected = fileList.value.filter((file) => selectedFileIds.value.has(file.id))
+  openDownloadConfirm(selected)
+}
+
+const openMoveConfirm = (files: SpaceFile[]) => {
+  if (files.length === 0) {
+    window.$message.warning(t('drive.move.noFiles'))
+    return
+  }
+  moveModalFileIds.value = files.map((file) => file.id)
+  moveModalVisible.value = true
+}
+
+const openMoveForSelection = () => {
+  const selected = fileList.value.filter((file) => selectedFileIds.value.has(file.id))
+  openMoveConfirm(selected)
+}
+
+const openDetailModal = (file: SpaceFile) => {
+  if (!file.id) return
+  detailModalFileId.value = file.id
+  detailModalVisible.value = true
+}
+
+const toCloudShareItem = (file: SpaceFile): CloudShareItem => {
+  const isDir = Boolean(file.isDir)
+  const fileType = isDir ? 'folder' : (file.fileType || getFileExtension(file.fileName) || '').trim().toLowerCase()
+  return {
+    shareName: file.fileName,
+    spaceFileId: file.id,
+    fileType,
+    fileSize: Number(file.fileSize) || 0,
+    isDir
+  }
+}
+
+const buildCloudShareMessage = (files: SpaceFile[]): Message | null => {
+  const items = files.filter((file) => Boolean(file.id)).map(toCloudShareItem)
+  if (items.length === 0) return null
+  const fromId = currentUserId.value || ''
+  return {
+    id: `cloud-share-${Date.now()}`,
+    sessionId: '',
+    fromId,
+    toId: '',
+    msgType: 'cloud_share',
+    content: { files: items },
+    isShowTime: false,
+    sceneType: SceneType.User,
+    createdAt: '',
+    updatedAt: ''
+  }
+}
+
+const openShareConfirm = (files: SpaceFile[]) => {
+  if (files.length === 0) {
+    window.$message.warning(t('drive.share.noFiles'))
+    return
+  }
+  const message = buildCloudShareMessage(files)
+  if (!message) {
+    window.$message.warning(t('drive.share.noFiles'))
+    return
+  }
+  openForwardMessageModal(message)
+}
+
+const openShareForSelection = () => {
+  const selected = fileList.value.filter((file) => selectedFileIds.value.has(file.id))
+  openShareConfirm(selected)
+}
+
+const onMoveSuccess = () => {
+  selectedFileIds.value = new Set()
+  fetchFileList(currentFolderId.value)
+  categoriesRef.value?.refresh()
+}
+
+const onRowMenuSelect = (key: string | number, file: SpaceFile) => {
+  if (key === 'moveTo') {
+    if (selectedFileIds.value.has(file.id) && selectedFileIds.value.size > 1) {
+      openMoveForSelection()
+    } else {
+      openMoveConfirm([file])
+    }
+    return
+  }
+  if (key === 'rename') {
+    startRename(file)
+    return
+  }
+  if (key === 'detail') {
+    openDetailModal(file)
+    return
+  }
+  if (key === 'share') {
+    openShareConfirm([file])
+    return
+  }
+  if (key === 'download') {
+    openDownloadConfirm([file])
+    return
+  }
+  if (key === 'delete') {
+    selectedFileIds.value = new Set([file.id])
+    confirmDeleteSelectedFiles()
+  }
+}
+
+const onDownloadConfirm = (payload: { saveDir: string; setAsDefault: boolean }) => {
+  const files = downloadModalFiles.value
+  if (files.length === 0) return
+
+  if (payload.setAsDefault) {
+    spaceUploadStore.setDownloadPath(payload.saveDir)
+    spaceUploadStore.setUseDefaultDownloadPath(true)
+  }
+
+  enqueueSpaceDownloads({
+    saveDir: payload.saveDir,
+    files: files.map((file) => ({
+      spaceFileId: file.id,
+      fileName: file.fileName,
+      downloadUrl: (file.physicalStoragePath || '').trim(),
+      sourcePath: file.path || file.fileName,
+      fileSize: file.fileSize
+    }))
+  }).then((tasks) => {
+    if (tasks.length > 0) {
+      spaceUploadStore.setTransferActiveTab('downloading')
+      spaceUploadStore.setTransferDrawerVisible(true)
+      window.$message.success(t('drive.download.started'))
+    }
+  })
+}
+
+const fileIconSrc = (file: SpaceFile) => getDriveListFileIconUrl(file.fileName, file.isDir)
+
+const getFileTypeLabel = (file: SpaceFile) => {
+  if (file.isDir) return t('drive.files.types.folder')
+  const ext = (file.fileType || '').trim().toLowerCase()
+  if (!ext) return t('drive.files.types.file')
+  if (IMAGE_EXTS.has(ext)) return t('drive.files.types.image')
+  if (ext === 'pdf') return t('drive.files.types.pdf')
+  if (ARCHIVE_EXTS.has(ext)) return t('drive.files.types.archive')
+  return ext.toUpperCase()
+}
+
+const getFileSizeLabel = (file: SpaceFile) => {
+  if (file.isDir) return '-'
+  return formatBytes(file.fileSize)
+}
+
+const focusCreateFolderInput = () => {
+  nextTick(() => {
+    const input = createFolderInputRef.value
+    if (!input) return
+    input.focus()
+    input.select()
+  })
+}
+
+const cancelCreateFolder = () => {
+  skipCreateFolderBlur = true
+  creatingFolder.value = false
+  creatingFolderName.value = ''
+  creatingFolderTime.value = ''
+  creatingFolderSubmitting.value = false
+}
+
+const startCreateFolder = () => {
+  if (renamingFileId.value) cancelRename()
+  if (creatingFolder.value || creatingFolderSubmitting.value) {
+    focusCreateFolderInput()
+    return
+  }
+  const now = new Date()
+  creatingFolderName.value = buildDefaultFolderName()
+  creatingFolderTime.value = formatDateTimeMinute(now)
+  creatingFolder.value = true
+  skipCreateFolderBlur = false
+  focusCreateFolderInput()
+}
+
+const commitCreateFolder = () => {
+  if (!creatingFolder.value || creatingFolderSubmitting.value) return
+
+  const dirName = creatingFolderName.value.trim()
+  if (!dirName) {
+    cancelCreateFolder()
+    return
+  }
+
+  creatingFolderSubmitting.value = true
+  spaceApi
+    .createSpaceUserDir({
+      parentId: currentFolderId.value,
+      dirName
+    })
+    .then((res) => {
+      if (res.code === 0) {
+        cancelCreateFolder()
+        fetchFileList(currentFolderId.value)
         return
       }
-      if (withUrl.length < downloadable.length) {
-        window.$message.warning(t('drive.download.noUrl'))
-      }
-      downloadModalFiles.value = withUrl
-      downloadModalVisible.value = true
-    })
-  }
-
-  const openDownloadForSelection = () => {
-    const selected = fileList.value.filter((file) => selectedFileIds.value.has(file.id))
-    openDownloadConfirm(selected)
-  }
-
-  const openMoveConfirm = (files: SpaceFile[]) => {
-    if (files.length === 0) {
-      window.$message.warning(t('drive.move.noFiles'))
-      return
-    }
-    moveModalFileIds.value = files.map((file) => file.id)
-    moveModalVisible.value = true
-  }
-
-  const openMoveForSelection = () => {
-    const selected = fileList.value.filter((file) => selectedFileIds.value.has(file.id))
-    openMoveConfirm(selected)
-  }
-
-  const openDetailModal = (file: SpaceFile) => {
-    if (!file.id) return
-    detailModalFileId.value = file.id
-    detailModalVisible.value = true
-  }
-
-  const toCloudShareItem = (file: SpaceFile): CloudShareItem => {
-    const isDir = Boolean(file.isDir)
-    const fileType = isDir ? 'folder' : (file.fileType || getFileExtension(file.fileName) || '').trim().toLowerCase()
-    return {
-      shareName: file.fileName,
-      spaceFileId: file.id,
-      fileType,
-      fileSize: Number(file.fileSize) || 0,
-      isDir
-    }
-  }
-
-  const buildCloudShareMessage = (files: SpaceFile[]): Message | null => {
-    const items = files.filter((file) => Boolean(file.id)).map(toCloudShareItem)
-    if (items.length === 0) return null
-    const fromId = currentUserId.value || ''
-    return {
-      id: `cloud-share-${Date.now()}`,
-      sessionId: '',
-      fromId,
-      toId: '',
-      msgType: 'cloud_share',
-      content: { files: items },
-      isShowTime: false,
-      sceneType: SceneType.User,
-      createdAt: '',
-      updatedAt: ''
-    }
-  }
-
-  const openShareConfirm = (files: SpaceFile[]) => {
-    if (files.length === 0) {
-      window.$message.warning(t('drive.share.noFiles'))
-      return
-    }
-    const message = buildCloudShareMessage(files)
-    if (!message) {
-      window.$message.warning(t('drive.share.noFiles'))
-      return
-    }
-    openForwardMessageModal(message)
-  }
-
-  const openShareForSelection = () => {
-    const selected = fileList.value.filter((file) => selectedFileIds.value.has(file.id))
-    openShareConfirm(selected)
-  }
-
-  const onMoveSuccess = () => {
-    selectedFileIds.value = new Set()
-    fetchFileList(currentFolderId.value)
-    categoriesRef.value?.refresh()
-  }
-
-  const onRowMenuSelect = (key: string | number, file: SpaceFile) => {
-    if (key === 'moveTo') {
-      if (selectedFileIds.value.has(file.id) && selectedFileIds.value.size > 1) {
-        openMoveForSelection()
-      } else {
-        openMoveConfirm([file])
-      }
-      return
-    }
-    if (key === 'rename') {
-      startRename(file)
-      return
-    }
-    if (key === 'detail') {
-      openDetailModal(file)
-      return
-    }
-    if (key === 'share') {
-      openShareConfirm([file])
-      return
-    }
-    if (key === 'download') {
-      openDownloadConfirm([file])
-      return
-    }
-    if (key === 'delete') {
-      selectedFileIds.value = new Set([file.id])
-      confirmDeleteSelectedFiles()
-    }
-  }
-
-  const onDownloadConfirm = (payload: { saveDir: string; setAsDefault: boolean }) => {
-    const files = downloadModalFiles.value
-    if (files.length === 0) return
-
-    if (payload.setAsDefault) {
-      spaceUploadStore.setDownloadPath(payload.saveDir)
-      spaceUploadStore.setUseDefaultDownloadPath(true)
-    }
-
-    enqueueSpaceDownloads({
-      saveDir: payload.saveDir,
-      files: files.map((file) => ({
-        spaceFileId: file.id,
-        fileName: file.fileName,
-        downloadUrl: (file.physicalStoragePath || '').trim(),
-        sourcePath: file.path || file.fileName,
-        fileSize: file.fileSize
-      }))
-    }).then((tasks) => {
-      if (tasks.length > 0) {
-        spaceUploadStore.setTransferActiveTab('downloading')
-        spaceUploadStore.setTransferDrawerVisible(true)
-        window.$message.success(t('drive.download.started'))
-      }
-    })
-  }
-
-  const fileIconSrc = (file: SpaceFile) => getDriveListFileIconUrl(file.fileName, file.isDir)
-
-  const getFileTypeLabel = (file: SpaceFile) => {
-    if (file.isDir) return t('drive.files.types.folder')
-    const ext = (file.fileType || '').trim().toLowerCase()
-    if (!ext) return t('drive.files.types.file')
-    if (IMAGE_EXTS.has(ext)) return t('drive.files.types.image')
-    if (ext === 'pdf') return t('drive.files.types.pdf')
-    if (ARCHIVE_EXTS.has(ext)) return t('drive.files.types.archive')
-    return ext.toUpperCase()
-  }
-
-  const getFileSizeLabel = (file: SpaceFile) => {
-    if (file.isDir) return '-'
-    return formatBytes(file.fileSize)
-  }
-
-  const focusCreateFolderInput = () => {
-    nextTick(() => {
-      const input = createFolderInputRef.value
-      if (!input) return
-      input.focus()
-      input.select()
-    })
-  }
-
-  const cancelCreateFolder = () => {
-    skipCreateFolderBlur = true
-    creatingFolder.value = false
-    creatingFolderName.value = ''
-    creatingFolderTime.value = ''
-    creatingFolderSubmitting.value = false
-  }
-
-  const startCreateFolder = () => {
-    if (renamingFileId.value) cancelRename()
-    if (creatingFolder.value || creatingFolderSubmitting.value) {
+      window.$message.error(res.msg)
+      creatingFolderSubmitting.value = false
       focusCreateFolderInput()
-      return
-    }
-    const now = new Date()
-    creatingFolderName.value = buildDefaultFolderName()
-    creatingFolderTime.value = formatDateTimeMinute(now)
-    creatingFolder.value = true
-    skipCreateFolderBlur = false
-    focusCreateFolderInput()
-  }
+    })
+    .catch(() => {
+      creatingFolderSubmitting.value = false
+      focusCreateFolderInput()
+    })
+}
 
-  const commitCreateFolder = () => {
-    if (!creatingFolder.value || creatingFolderSubmitting.value) return
-
-    const dirName = creatingFolderName.value.trim()
-    if (!dirName) {
-      cancelCreateFolder()
-      return
-    }
-
-    creatingFolderSubmitting.value = true
-    spaceApi
-      .createSpaceUserDir({
-        parentId: currentFolderId.value,
-        dirName
-      })
-      .then((res) => {
-        if (res.code === 0) {
-          cancelCreateFolder()
-          fetchFileList(currentFolderId.value)
-          return
-        }
-        window.$message.error(res.msg)
-        creatingFolderSubmitting.value = false
-        focusCreateFolderInput()
-      })
-      .catch(() => {
-        creatingFolderSubmitting.value = false
-        focusCreateFolderInput()
-      })
-  }
-
-  const onCreateFolderKeydown = (event: KeyboardEvent) => {
-    if (event.key === 'Enter') {
-      event.preventDefault()
-      skipCreateFolderBlur = true
-      commitCreateFolder()
-      return
-    }
-    if (event.key === 'Escape') {
-      event.preventDefault()
-      cancelCreateFolder()
-    }
-  }
-
-  const onCreateFolderBlur = () => {
-    if (skipCreateFolderBlur) {
-      skipCreateFolderBlur = false
-      return
-    }
+const onCreateFolderKeydown = (event: KeyboardEvent) => {
+  if (event.key === 'Enter') {
+    event.preventDefault()
+    skipCreateFolderBlur = true
     commitCreateFolder()
+    return
   }
-
-  const focusRenameInput = () => {
-    nextTick(() => {
-      const input = renameInputRef.value
-      if (!input) return
-      input.focus()
-      input.select()
-    })
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    cancelCreateFolder()
   }
+}
 
-  const setRenameInputRef = (el: unknown) => {
-    renameInputRef.value = el instanceof HTMLInputElement ? el : null
+const onCreateFolderBlur = () => {
+  if (skipCreateFolderBlur) {
+    skipCreateFolderBlur = false
+    return
   }
+  commitCreateFolder()
+}
 
-  const cancelRename = () => {
-    skipRenameBlur = true
-    renamingFileId.value = ''
-    renamingFileName.value = ''
-    renamingOriginalName = ''
-    renamingSubmitting.value = false
-  }
+const focusRenameInput = () => {
+  nextTick(() => {
+    const input = renameInputRef.value
+    if (!input) return
+    input.focus()
+    input.select()
+  })
+}
 
-  const startRename = (file: SpaceFile) => {
-    if (creatingFolder.value) cancelCreateFolder()
-    if (renamingSubmitting.value) return
-    if (renamingFileId.value === file.id) {
-      focusRenameInput()
-      return
-    }
-    if (renamingFileId.value) cancelRename()
-    renamingFileId.value = file.id
-    renamingFileName.value = file.fileName
-    renamingOriginalName = file.fileName
-    skipRenameBlur = false
+const setRenameInputRef = (el: unknown) => {
+  renameInputRef.value = el instanceof HTMLInputElement ? el : null
+}
+
+const cancelRename = () => {
+  skipRenameBlur = true
+  renamingFileId.value = ''
+  renamingFileName.value = ''
+  renamingOriginalName = ''
+  renamingSubmitting.value = false
+}
+
+const startRename = (file: SpaceFile) => {
+  if (creatingFolder.value) cancelCreateFolder()
+  if (renamingSubmitting.value) return
+  if (renamingFileId.value === file.id) {
     focusRenameInput()
+    return
+  }
+  if (renamingFileId.value) cancelRename()
+  renamingFileId.value = file.id
+  renamingFileName.value = file.fileName
+  renamingOriginalName = file.fileName
+  skipRenameBlur = false
+  focusRenameInput()
+}
+
+const commitRename = () => {
+  if (!renamingFileId.value || renamingSubmitting.value) return
+
+  const spaceFileId = renamingFileId.value
+  const newName = renamingFileName.value.trim()
+  if (!newName) {
+    cancelRename()
+    return
+  }
+  if (newName === renamingOriginalName) {
+    cancelRename()
+    return
   }
 
-  const commitRename = () => {
-    if (!renamingFileId.value || renamingSubmitting.value) return
-
-    const spaceFileId = renamingFileId.value
-    const newName = renamingFileName.value.trim()
-    if (!newName) {
-      cancelRename()
-      return
-    }
-    if (newName === renamingOriginalName) {
-      cancelRename()
-      return
-    }
-
-    renamingSubmitting.value = true
-    spaceApi
-      .renameSpaceUserFile({ spaceFileId, newName })
-      .then((res) => {
-        if (res.code === 0 && res.data) {
-          const index = fileList.value.findIndex((item) => item.id === spaceFileId)
-          if (index !== -1 && res.data) {
-            fileList.value[index] = res.data
-          }
-          const stackIndex = folderStack.value.findIndex((segment) => segment.id === spaceFileId)
-          if (stackIndex !== -1) {
-            const segment = folderStack.value[stackIndex]
-            if (segment) {
-              const nextStack = [...folderStack.value]
-              nextStack[stackIndex] = { ...segment, label: res.data.fileName }
-              folderStack.value = nextStack
-            }
-          }
-          cancelRename()
-          return
+  renamingSubmitting.value = true
+  spaceApi
+    .renameSpaceUserFile({ spaceFileId, newName })
+    .then((res) => {
+      if (res.code === 0 && res.data) {
+        const index = fileList.value.findIndex((item) => item.id === spaceFileId)
+        if (index !== -1 && res.data) {
+          fileList.value[index] = res.data
         }
-        window.$message.error(res.msg)
-        renamingSubmitting.value = false
-        focusRenameInput()
-      })
-      .catch(() => {
-        renamingSubmitting.value = false
-        focusRenameInput()
-      })
-  }
+        const stackIndex = folderStack.value.findIndex((segment) => segment.id === spaceFileId)
+        if (stackIndex !== -1) {
+          const segment = folderStack.value[stackIndex]
+          if (segment) {
+            const nextStack = [...folderStack.value]
+            nextStack[stackIndex] = { ...segment, label: res.data.fileName }
+            folderStack.value = nextStack
+          }
+        }
+        cancelRename()
+        return
+      }
+      window.$message.error(res.msg)
+      renamingSubmitting.value = false
+      focusRenameInput()
+    })
+    .catch(() => {
+      renamingSubmitting.value = false
+      focusRenameInput()
+    })
+}
 
-  const onRenameKeydown = (event: KeyboardEvent) => {
-    if (event.key === 'Enter') {
-      event.preventDefault()
-      skipRenameBlur = true
-      commitRename()
-      return
-    }
-    if (event.key === 'Escape') {
-      event.preventDefault()
-      cancelRename()
-    }
-  }
-
-  const onRenameBlur = () => {
-    if (skipRenameBlur) {
-      skipRenameBlur = false
-      return
-    }
+const onRenameKeydown = (event: KeyboardEvent) => {
+  if (event.key === 'Enter') {
+    event.preventDefault()
+    skipRenameBlur = true
     commitRename()
+    return
+  }
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    cancelRename()
+  }
+}
+
+const onRenameBlur = () => {
+  if (skipRenameBlur) {
+    skipRenameBlur = false
+    return
+  }
+  commitRename()
+}
+
+const enterFolder = (file: SpaceFile) => {
+  if (!file.isDir) return
+  if (creatingFolder.value) cancelCreateFolder()
+  if (renamingFileId.value) cancelRename()
+  folderStack.value = [...folderStack.value, { id: file.id, label: file.fileName }]
+  currentFolderId.value = file.id
+  selectedFileIds.value = new Set()
+  fetchFileList(file.id)
+}
+
+const navigateToSegment = (segmentId: string) => {
+  if (creatingFolder.value) cancelCreateFolder()
+  if (renamingFileId.value) cancelRename()
+  if (segmentId === SpaceRootParentId) {
+    folderStack.value = []
+    currentFolderId.value = SpaceRootParentId
+  } else {
+    const index = folderStack.value.findIndex((segment) => segment.id === segmentId)
+    if (index === -1) return
+    folderStack.value = folderStack.value.slice(0, index + 1)
+    currentFolderId.value = segmentId
+  }
+  selectedFileIds.value = new Set()
+  fetchFileList(currentFolderId.value)
+}
+
+const onRowClick = (file: SpaceFile) => {
+  if (renamingFileId.value === file.id) return
+  if (file.isDir) {
+    enterFolder(file)
+    return
+  }
+  toggleFileSelect(file.id)
+}
+
+const onRowDblClick = (file: SpaceFile) => {
+  if (renamingFileId.value === file.id) return
+  if (file.isDir) enterFolder(file)
+}
+
+const onFilePreviewClick = (file: SpaceFile) => {
+  if (renamingFileId.value === file.id) return
+  if (file.isDir) {
+    enterFolder(file)
+    return
   }
 
-  const enterFolder = (file: SpaceFile) => {
-    if (!file.isDir) return
-    if (creatingFolder.value) cancelCreateFolder()
-    if (renamingFileId.value) cancelRename()
-    folderStack.value = [...folderStack.value, { id: file.id, label: file.fileName }]
-    currentFolderId.value = file.id
-    selectedFileIds.value = new Set()
-    fetchFileList(file.id)
+  const config = resolveFilePreviewConfig(file.fileName, file.fileType)
+  if (!config) {
+    const extension = normalizeFileExtension(file.fileName, file.fileType)
+    window.$message.warning(extension === 'doc' ? t('filePreview.legacyWordUnsupported') : t('filePreview.unsupported'))
+    return
+  }
+  if (isFilePreviewTooLarge(Number(file.fileSize), config)) {
+    window.$message.warning(t('filePreview.tooLargeHint', { limit: formatPreviewLimit(config.maxBytes) }))
+    return
+  }
+  if (!file.physicalStoragePath) {
+    window.$message.error(t('filePreview.invalidUrl'))
+    return
   }
 
-  const navigateToSegment = (segmentId: string) => {
-    if (creatingFolder.value) cancelCreateFolder()
-    if (renamingFileId.value) cancelRename()
-    if (segmentId === SpaceRootParentId) {
-      folderStack.value = []
-      currentFolderId.value = SpaceRootParentId
-    } else {
-      const index = folderStack.value.findIndex((segment) => segment.id === segmentId)
-      if (index === -1) return
-      folderStack.value = folderStack.value.slice(0, index + 1)
-      currentFolderId.value = segmentId
-    }
-    selectedFileIds.value = new Set()
-    fetchFileList(currentFolderId.value)
-  }
-
-  const onRowClick = (file: SpaceFile) => {
-    if (renamingFileId.value === file.id) return
-    if (file.isDir) {
-      enterFolder(file)
-      return
-    }
-    toggleFileSelect(file.id)
-  }
-
-  const onRowDblClick = (file: SpaceFile) => {
-    if (renamingFileId.value === file.id) return
-    if (file.isDir) enterFolder(file)
-  }
-
-  const onFilePreviewClick = (file: SpaceFile) => {
-    if (renamingFileId.value === file.id) return
-    if (file.isDir) {
-      enterFolder(file)
-      return
-    }
-
-    const config = resolveFilePreviewConfig(file.fileName, file.fileType)
-    if (!config) {
-      const extension = normalizeFileExtension(file.fileName, file.fileType)
-      window.$message.warning(
-        extension === 'doc' ? t('filePreview.legacyWordUnsupported') : t('filePreview.unsupported')
-      )
-      return
-    }
-    if (isFilePreviewTooLarge(Number(file.fileSize), config)) {
-      window.$message.warning(t('filePreview.tooLargeHint', { limit: formatPreviewLimit(config.maxBytes) }))
-      return
-    }
-    if (!file.physicalStoragePath) {
-      window.$message.error(t('filePreview.invalidUrl'))
-      return
-    }
-
-    createFilePreviewWindow({
-      id: file.id,
-      name: file.fileName,
-      url: file.physicalStoragePath,
-      type: config.extension,
-      size: Number(file.fileSize) || 0
+  createFilePreviewWindow({
+    id: file.id,
+    name: file.fileName,
+    url: file.physicalStoragePath,
+    type: config.extension,
+    size: Number(file.fileSize) || 0
+  })
+    .then(() => recordSpaceFileRecentAccess(userStore.authInfo.userId, file))
+    .catch(() => {
+      window.$message.error(t('filePreview.openFailed'))
     })
-      .then(() => recordSpaceFileRecentAccess(userStore.authInfo.userId, file))
-      .catch(() => {
-        window.$message.error(t('filePreview.openFailed'))
-      })
+}
+
+const toggleFileSelect = (id: string) => {
+  const next = new Set(selectedFileIds.value)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
+  selectedFileIds.value = next
+}
+
+const setFileSelected = (id: string, checked: boolean) => {
+  const next = new Set(selectedFileIds.value)
+  if (checked) next.add(id)
+  else next.delete(id)
+  selectedFileIds.value = next
+}
+
+const setAllFilesSelected = (checked: boolean) => {
+  const next = new Set(selectedFileIds.value)
+  for (const file of displayedFiles.value) {
+    if (checked) next.add(file.id)
+    else next.delete(file.id)
   }
+  selectedFileIds.value = next
+}
 
-  const toggleFileSelect = (id: string) => {
-    const next = new Set(selectedFileIds.value)
-    if (next.has(id)) next.delete(id)
-    else next.add(id)
-    selectedFileIds.value = next
-  }
+const confirmDeleteSelectedFiles = () => {
+  const spaceFileIDs = [...selectedFileIds.value]
+  if (spaceFileIDs.length === 0 || deletingFiles.value) return
 
-  const setFileSelected = (id: string, checked: boolean) => {
-    const next = new Set(selectedFileIds.value)
-    if (checked) next.add(id)
-    else next.delete(id)
-    selectedFileIds.value = next
-  }
-
-  const setAllFilesSelected = (checked: boolean) => {
-    const next = new Set(selectedFileIds.value)
-    for (const file of displayedFiles.value) {
-      if (checked) next.add(file.id)
-      else next.delete(file.id)
-    }
-    selectedFileIds.value = next
-  }
-
-  const confirmDeleteSelectedFiles = () => {
-    const spaceFileIDs = [...selectedFileIds.value]
-    if (spaceFileIDs.length === 0 || deletingFiles.value) return
-
-    dialog.warning({
-      title: t('drive.delete.confirmTitle'),
-      content: t('drive.delete.confirmContent', { count: spaceFileIDs.length }),
-      positiveText: t('drive.delete.confirm'),
-      negativeText: t('drive.delete.cancel'),
-      showIcon: false,
-      positiveButtonProps: { type: 'error' },
-      negativeButtonProps: { ghost: false, size: 'small' },
-      onPositiveClick: () => {
-        deletingFiles.value = true
-        return spaceApi
-          .deleteSpaceUserFile({ spaceFileIDs })
-          .then((res) => {
-            if (res.code === 0) {
-              selectedFileIds.value = new Set()
-              fetchFileList(currentFolderId.value)
-              categoriesRef.value?.refresh()
-              emit('deleted')
-              window.$message.success(t('drive.delete.success'))
-            } else {
-              window.$message.error(res.msg)
-            }
-          })
-          .finally(() => {
-            deletingFiles.value = false
-          })
-      }
-    })
-  }
-
-  const buildUploadParentPath = () => {
-    const labels = pathSegments.value.map((segment) => segment.label)
-    return `/${labels.join('/')}`
-  }
-
-  const resolveUploadFile = (file: File) => {
-    const existingPath = getFilePath(file)
-    if (!existingPath) {
-      return Promise.reject(new Error('MISSING_FILE_PATH'))
-    }
-    return Promise.resolve({
-      filePath: existingPath,
-      fileName: file.name,
-      fileSize: getFileSize(file)
-    })
-  }
-
-  const uploadLocalFiles = (files: File[]) => {
-    if (!files.length) return
-
-    Promise.all(files.map((file) => resolveUploadFile(file)))
-      .then((uploadFiles) => {
-        const validFiles = uploadFiles.filter((item) => item.fileSize > 0)
-        if (!validFiles.length) {
-          window.$message.error(t('drive.transfer.errors.invalidFileSize'))
-          return
-        }
-        if (validFiles.length < uploadFiles.length) {
-          window.$message.warning(t('drive.transfer.errors.skipEmptyFiles'))
-        }
-
-        enqueueSpaceUploads({
-          parentId: currentFolderId.value,
-          parentPath: buildUploadParentPath(),
-          files: validFiles
-        }).then(() => {
-          spaceUploadStore.setTransferDrawerVisible(true)
+  dialog.warning({
+    title: t('drive.delete.confirmTitle'),
+    content: t('drive.delete.confirmContent', { count: spaceFileIDs.length }),
+    positiveText: t('drive.delete.confirm'),
+    negativeText: t('drive.delete.cancel'),
+    showIcon: false,
+    positiveButtonProps: { type: 'error' },
+    negativeButtonProps: { ghost: false, size: 'small' },
+    onPositiveClick: () => {
+      deletingFiles.value = true
+      return spaceApi
+        .deleteSpaceUserFile({ spaceFileIDs })
+        .then((res) => {
+          if (res.code === 0) {
+            selectedFileIds.value = new Set()
+            fetchFileList(currentFolderId.value)
+            categoriesRef.value?.refresh()
+            emit('deleted')
+            window.$message.success(t('drive.delete.success'))
+          } else {
+            window.$message.error(res.msg)
+          }
         })
-      })
-      .catch(() => {
-        window.$message.error(t('drive.transfer.errors.uploadFailed'))
-      })
-  }
-
-  /** OS 原生拖放：直接使用本地绝对路径，与选文件按钮同一条上传链路 */
-  const uploadLocalPaths = (paths: string[]) => {
-    if (!paths.length) return
-    filterExistingFilePaths(paths)
-      .then((filePaths) => {
-        if (!filePaths.length) {
-          window.$message.error(t('drive.transfer.errors.invalidFileSize'))
-          return
-        }
-        return Promise.all(filePaths.map((path) => readPathAsFile(path))).then((files) => {
-          uploadLocalFiles(files)
+        .finally(() => {
+          deletingFiles.value = false
         })
-      })
-      .catch(() => {
-        window.$message.error(t('drive.transfer.errors.uploadFailed'))
-      })
-  }
-
-  const pickAndUploadFiles = () => {
-    pickFiles({
-      title: t('drive.transfer.pickTitle'),
-      multiple: true
-    }).then((files) => {
-      uploadLocalFiles(files)
-    })
-  }
-
-  const dropZoneRef = ref<HTMLElement | null>(null)
-  const isDragOver = ref(false)
-  let unbindOsDrop: (() => void) | null = null
-  let osDropDisposed = false
-
-  // setup 阶段立即开始注册原生事件，避免等到 mounted 后才进行多次 IPC 监听注册
-  listenOsFileDrop({
-    getTarget: () => dropZoneRef.value,
-    // 网盘页激活即接收（keep-alive 失活时 isConnected=false），避免 DPI 坐标误判丢文件
-    requireHitTest: false,
-    onEnter: () => {
-      isDragOver.value = true
-    },
-    onOver: () => {
-      isDragOver.value = true
-    },
-    onLeave: () => {
-      isDragOver.value = false
-    },
-    onDrop: (paths) => {
-      isDragOver.value = false
-      uploadLocalPaths(paths)
     }
-  }).then((unlisten) => {
-    if (osDropDisposed) {
-      unlisten()
-      return
-    }
-    unbindOsDrop = unlisten
   })
+}
 
-  defineExpose({
-    resetToRoot,
-    refresh
+const buildUploadParentPath = () => {
+  const labels = pathSegments.value.map((segment) => segment.label)
+  return `/${labels.join('/')}`
+}
+
+const resolveUploadFile = (file: File) => {
+  const existingPath = getFilePath(file)
+  if (!existingPath) {
+    return Promise.reject(new Error('MISSING_FILE_PATH'))
+  }
+  return Promise.resolve({
+    filePath: existingPath,
+    fileName: file.name,
+    fileSize: getFileSize(file)
   })
+}
 
-  watch(completedVersion, () => {
-    fetchFileList(currentFolderId.value)
-    categoriesRef.value?.refresh()
-    emit('uploaded')
-  })
+const uploadLocalFiles = (files: File[]) => {
+  if (!files.length) return
 
-  watch(
-    () => userStore.authInfo.userId,
-    (userId) => {
-      if (userId) {
-        initSpaceUploadManager(userId)
-        initSpaceDownloadManager(userId)
+  Promise.all(files.map((file) => resolveUploadFile(file)))
+    .then((uploadFiles) => {
+      const validFiles = uploadFiles.filter((item) => item.fileSize > 0)
+      if (!validFiles.length) {
+        window.$message.error(t('drive.transfer.errors.invalidFileSize'))
+        return
       }
-    },
-    { immediate: true }
-  )
+      if (validFiles.length < uploadFiles.length) {
+        window.$message.warning(t('drive.transfer.errors.skipEmptyFiles'))
+      }
 
-  onMounted(() => {
-    fetchFileList(SpaceRootParentId)
-  })
+      enqueueSpaceUploads({
+        parentId: currentFolderId.value,
+        parentPath: buildUploadParentPath(),
+        files: validFiles
+      }).then(() => {
+        spaceUploadStore.setTransferDrawerVisible(true)
+      })
+    })
+    .catch(() => {
+      window.$message.error(t('drive.transfer.errors.uploadFailed'))
+    })
+}
 
-  onBeforeUnmount(() => {
-    osDropDisposed = true
-    unbindOsDrop?.()
-    unbindOsDrop = null
-  })
+/** OS 原生拖放：直接使用本地绝对路径，与选文件按钮同一条上传链路 */
+const uploadLocalPaths = (paths: string[]) => {
+  if (!paths.length) return
+  filterExistingFilePaths(paths)
+    .then((filePaths) => {
+      if (!filePaths.length) {
+        window.$message.error(t('drive.transfer.errors.invalidFileSize'))
+        return
+      }
+      return Promise.all(filePaths.map((path) => readPathAsFile(path))).then((files) => {
+        uploadLocalFiles(files)
+      })
+    })
+    .catch(() => {
+      window.$message.error(t('drive.transfer.errors.uploadFailed'))
+    })
+}
 
-  onActivated(() => {
-    fetchFileList(currentFolderId.value)
+const pickAndUploadFiles = () => {
+  pickFiles({
+    title: t('drive.transfer.pickTitle'),
+    multiple: true
+  }).then((files) => {
+    uploadLocalFiles(files)
   })
+}
+
+const dropZoneRef = ref<HTMLElement | null>(null)
+const isDragOver = ref(false)
+let unbindOsDrop: (() => void) | null = null
+let osDropDisposed = false
+
+// setup 阶段立即开始注册原生事件，避免等到 mounted 后才进行多次 IPC 监听注册
+listenOsFileDrop({
+  getTarget: () => dropZoneRef.value,
+  // 网盘页激活即接收（keep-alive 失活时 isConnected=false），避免 DPI 坐标误判丢文件
+  requireHitTest: false,
+  onEnter: () => {
+    isDragOver.value = true
+  },
+  onOver: () => {
+    isDragOver.value = true
+  },
+  onLeave: () => {
+    isDragOver.value = false
+  },
+  onDrop: (paths) => {
+    isDragOver.value = false
+    uploadLocalPaths(paths)
+  }
+}).then((unlisten) => {
+  if (osDropDisposed) {
+    unlisten()
+    return
+  }
+  unbindOsDrop = unlisten
+})
+
+defineExpose({
+  resetToRoot,
+  refresh
+})
+
+watch(completedVersion, () => {
+  fetchFileList(currentFolderId.value)
+  categoriesRef.value?.refresh()
+  emit('uploaded')
+})
+
+watch(
+  () => userStore.authInfo.userId,
+  (userId) => {
+    if (userId) {
+      initSpaceUploadManager(userId)
+      initSpaceDownloadManager(userId)
+    }
+  },
+  { immediate: true }
+)
+
+onMounted(() => {
+  fetchFileList(SpaceRootParentId)
+})
+
+onBeforeUnmount(() => {
+  osDropDisposed = true
+  unbindOsDrop?.()
+  unbindOsDrop = null
+})
+
+onActivated(() => {
+  fetchFileList(currentFolderId.value)
+})
 </script>
 
 <style scoped lang="scss">

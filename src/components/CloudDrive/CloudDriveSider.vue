@@ -97,34 +97,34 @@
 </template>
 
 <script setup lang="ts">
-  import { useI18n } from 'vue-i18n'
+import { useI18n } from 'vue-i18n'
 
-  export type CloudDriveSidebarMenu = 'myDrive' | 'recent' | 'deleted'
+export type CloudDriveSidebarMenu = 'myDrive' | 'recent' | 'deleted'
 
-  interface Props {
-    compact?: boolean
-    searchKeyword?: string
-    activeMenu?: CloudDriveSidebarMenu
-    myDriveName: string
-  }
+interface Props {
+  compact?: boolean
+  searchKeyword?: string
+  activeMenu?: CloudDriveSidebarMenu
+  myDriveName: string
+}
 
-  withDefaults(defineProps<Props>(), {
-    compact: false,
-    searchKeyword: '',
-    activeMenu: 'myDrive'
-  })
+withDefaults(defineProps<Props>(), {
+  compact: false,
+  searchKeyword: '',
+  activeMenu: 'myDrive'
+})
 
-  const emit = defineEmits<{
-    'update:searchKeyword': [value: string]
-    'update:activeMenu': [value: CloudDriveSidebarMenu]
-    'select-my-drive': []
-  }>()
+const emit = defineEmits<{
+  'update:searchKeyword': [value: string]
+  'update:activeMenu': [value: CloudDriveSidebarMenu]
+  'select-my-drive': []
+}>()
 
-  const { t } = useI18n()
+const { t } = useI18n()
 
-  const onSearchUpdate = (value: string) => {
-    emit('update:searchKeyword', value)
-  }
+const onSearchUpdate = (value: string) => {
+  emit('update:searchKeyword', value)
+}
 </script>
 
 <style scoped lang="scss">

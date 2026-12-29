@@ -5,11 +5,11 @@
 </template>
 
 <script setup lang="ts">
-  import { formatTime } from '@/utils/common/time'
+import { formatTime } from '@/utils/common/time'
 
-  defineProps<{
-    time: string
-  }>()
+defineProps<{
+  time: string
+}>()
 </script>
 
 <style scoped lang="scss">

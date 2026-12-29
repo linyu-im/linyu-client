@@ -99,25 +99,25 @@
 </template>
 
 <script setup lang="ts">
-  import type { PluginCardModel } from '@/types/plugin'
-  import { useI18n } from 'vue-i18n'
+import type { PluginCardModel } from '@/types/plugin'
+import { useI18n } from 'vue-i18n'
 
-  defineProps<{
-    item: PluginCardModel
-  }>()
+defineProps<{
+  item: PluginCardModel
+}>()
 
-  const emit = defineEmits<{
-    select: [item: PluginCardModel]
-    install: [item: PluginCardModel]
-    reload: [item: PluginCardModel]
-    export: [item: PluginCardModel]
-    open: [item: PluginCardModel]
-    uninstall: [item: PluginCardModel]
-    update: [item: PluginCardModel]
-    toggle: [item: PluginCardModel, enabled: boolean]
-  }>()
+const emit = defineEmits<{
+  select: [item: PluginCardModel]
+  install: [item: PluginCardModel]
+  reload: [item: PluginCardModel]
+  export: [item: PluginCardModel]
+  open: [item: PluginCardModel]
+  uninstall: [item: PluginCardModel]
+  update: [item: PluginCardModel]
+  toggle: [item: PluginCardModel, enabled: boolean]
+}>()
 
-  const { t } = useI18n()
+const { t } = useI18n()
 </script>
 
 <style scoped lang="scss">

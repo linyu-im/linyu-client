@@ -113,217 +113,217 @@
 </template>
 
 <script setup lang="ts">
-  import { useI18n } from 'vue-i18n'
-  import { useDebounceFn } from '@vueuse/core'
-  import Item from '@/components/Message/MessageList/Item/index.vue'
-  import { useChatRecordStore } from '@/stores/chat/chatRecord'
-  import { useMessageDbStore } from '@/stores/message/messageDb'
-  import { useUserStore } from '@/stores/user/user'
-  import type { Message } from '@/types/api/message'
-  import { closeCurrentWindow, minimizeCurrentWindow, ShowCurrentWindow } from '@/utils/desktop/window'
-  import { formatChatRecordDateTime, formatDateRangeLabel, toBackendDateRange } from '@/utils/common/time'
-  import { useMessageBubbleActions } from '@/composables/useMessageBubbleActions'
+import { useI18n } from 'vue-i18n'
+import { useDebounceFn } from '@vueuse/core'
+import Item from '@/components/Message/MessageList/Item/index.vue'
+import { useChatRecordStore } from '@/stores/chat/chatRecord'
+import { useMessageDbStore } from '@/stores/message/messageDb'
+import { useUserStore } from '@/stores/user/user'
+import type { Message } from '@/types/api/message'
+import { closeCurrentWindow, minimizeCurrentWindow, ShowCurrentWindow } from '@/utils/desktop/window'
+import { formatChatRecordDateTime, formatDateRangeLabel, toBackendDateRange } from '@/utils/common/time'
+import { useMessageBubbleActions } from '@/composables/useMessageBubbleActions'
 
-  const { t, locale } = useI18n()
-  const chatRecordStore = useChatRecordStore()
-  const messageDbStore = useMessageDbStore()
-  const userStore = useUserStore()
-  const messageBubbleActions = useMessageBubbleActions()
+const { t, locale } = useI18n()
+const chatRecordStore = useChatRecordStore()
+const messageDbStore = useMessageDbStore()
+const userStore = useUserStore()
+const messageBubbleActions = useMessageBubbleActions()
 
-  type ChatRecordFilter = 'all' | 'file' | 'image' | 'video' | 'date'
-  type ChatRecordMsgType = 'file' | 'image' | 'video'
+type ChatRecordFilter = 'all' | 'file' | 'image' | 'video' | 'date'
+type ChatRecordMsgType = 'file' | 'image' | 'video'
 
-  const PAGE_SIZE = 20
-  const SCROLL_BOTTOM_THRESHOLD = 48
+const PAGE_SIZE = 20
+const SCROLL_BOTTOM_THRESHOLD = 48
 
-  const keyword = ref('')
-  const activeFilter = ref<ChatRecordFilter>('all')
-  const messages = ref<Message[]>([])
-  const page = ref(0)
-  const hasMore = ref(false)
-  const loading = ref(false)
-  const loadingMore = ref(false)
-  const listScrollRef = ref<{ scrollTo: (options: { top: number }) => void } | null>(null)
+const keyword = ref('')
+const activeFilter = ref<ChatRecordFilter>('all')
+const messages = ref<Message[]>([])
+const page = ref(0)
+const hasMore = ref(false)
+const loading = ref(false)
+const loadingMore = ref(false)
+const listScrollRef = ref<{ scrollTo: (options: { top: number }) => void } | null>(null)
 
-  let loadSeq = 0
+let loadSeq = 0
 
-  const resetListScroll = () => {
-    nextTick(() => {
-      listScrollRef.value?.scrollTo({ top: 0 })
-    })
-  }
-
-  const pageTitle = computed(() => t('chatRecord.titleWith', { name: chatRecordStore.peerName }))
-
-  const typeFilters: { key: ChatRecordFilter; labelKey: string }[] = [
-    { key: 'all', labelKey: 'chatRecord.filters.all' },
-    { key: 'file', labelKey: 'chatRecord.filters.file' },
-    { key: 'image', labelKey: 'chatRecord.filters.image' },
-    { key: 'video', labelKey: 'chatRecord.filters.video' }
-  ]
-
-  const datePickerVisible = ref(false)
-  const draftDateRange = ref<[number, number] | null>(null)
-  const selectedDateRange = ref<[number, number] | null>(null)
-
-  const dateRangeText = computed(() => {
-    if (!selectedDateRange.value) return ''
-    return formatDateRangeLabel(selectedDateRange.value)
+const resetListScroll = () => {
+  nextTick(() => {
+    listScrollRef.value?.scrollTo({ top: 0 })
   })
+}
 
-  const openDatePicker = () => {
-    draftDateRange.value = selectedDateRange.value ? [selectedDateRange.value[0], selectedDateRange.value[1]] : null
-    datePickerVisible.value = true
+const pageTitle = computed(() => t('chatRecord.titleWith', { name: chatRecordStore.peerName }))
+
+const typeFilters: { key: ChatRecordFilter; labelKey: string }[] = [
+  { key: 'all', labelKey: 'chatRecord.filters.all' },
+  { key: 'file', labelKey: 'chatRecord.filters.file' },
+  { key: 'image', labelKey: 'chatRecord.filters.image' },
+  { key: 'video', labelKey: 'chatRecord.filters.video' }
+]
+
+const datePickerVisible = ref(false)
+const draftDateRange = ref<[number, number] | null>(null)
+const selectedDateRange = ref<[number, number] | null>(null)
+
+const dateRangeText = computed(() => {
+  if (!selectedDateRange.value) return ''
+  return formatDateRangeLabel(selectedDateRange.value)
+})
+
+const openDatePicker = () => {
+  draftDateRange.value = selectedDateRange.value ? [selectedDateRange.value[0], selectedDateRange.value[1]] : null
+  datePickerVisible.value = true
+}
+
+const closeDatePicker = () => {
+  datePickerVisible.value = false
+}
+
+const onDateConfirm = (value: number | [number, number] | null) => {
+  if (!value || !Array.isArray(value) || value.length !== 2) return
+  selectedDateRange.value = [value[0], value[1]]
+  draftDateRange.value = [value[0], value[1]]
+  datePickerVisible.value = false
+  activeFilter.value = 'date'
+  loadMessages(true)
+}
+
+const onDateClear = () => {
+  draftDateRange.value = null
+  selectedDateRange.value = null
+  datePickerVisible.value = false
+  activeFilter.value = 'all'
+}
+
+const resolveMsgType = (filter: ChatRecordFilter): ChatRecordMsgType | undefined => {
+  if (filter === 'file' || filter === 'image' || filter === 'video') {
+    return filter
   }
+  return undefined
+}
 
-  const closeDatePicker = () => {
-    datePickerVisible.value = false
-  }
+const isSelf = (message: Message) => {
+  const uid = userStore.authInfo.userId
+  return !!uid && message.fromId === uid
+}
 
-  const onDateConfirm = (value: number | [number, number] | null) => {
-    if (!value || !Array.isArray(value) || value.length !== 2) return
-    selectedDateRange.value = [value[0], value[1]]
-    draftDateRange.value = [value[0], value[1]]
-    datePickerVisible.value = false
-    activeFilter.value = 'date'
-    loadMessages(true)
-  }
+const plainContentTypes = new Set(['image', 'video', 'sticker'])
 
-  const onDateClear = () => {
-    draftDateRange.value = null
-    selectedDateRange.value = null
-    datePickerVisible.value = false
-    activeFilter.value = 'all'
-  }
+const isPlainContent = (message: Message) => plainContentTypes.has(message.msgType)
 
-  const resolveMsgType = (filter: ChatRecordFilter): ChatRecordMsgType | undefined => {
-    if (filter === 'file' || filter === 'image' || filter === 'video') {
-      return filter
+const onForwardMessage = (message: Message) => {
+  messageBubbleActions.forwardMessage(message)
+}
+
+const onDeleteMessage = (message: Message) => {
+  messageBubbleActions.deleteMessage(message, {
+    onBeforeDelete: (deletedMessage) => {
+      messages.value = messages.value.filter((item) => item.id !== deletedMessage.id)
     }
-    return undefined
+  })
+}
+
+const resolveQueryDateRange = () => {
+  if (activeFilter.value !== 'date' || !selectedDateRange.value) return undefined
+  return toBackendDateRange(selectedDateRange.value)
+}
+
+const loadMessages = (reset = true) => {
+  const sessionId = chatRecordStore.sessionId
+  if (!sessionId) return
+
+  const seq = ++loadSeq
+
+  if (reset) {
+    page.value = 0
+    hasMore.value = false
   }
 
-  const isSelf = (message: Message) => {
-    const uid = userStore.authInfo.userId
-    return !!uid && message.fromId === uid
-  }
+  loading.value = true
+  const msgType = resolveMsgType(activeFilter.value)
+  const dateRange = resolveQueryDateRange()
+  const kw = keyword.value.trim() || undefined
 
-  const plainContentTypes = new Set(['image', 'video', 'sticker'])
+  messageDbStore
+    .loadMessagesFromDb(sessionId, 1, PAGE_SIZE, msgType, dateRange, kw)
+    .then((result) => {
+      if (seq !== loadSeq) return
 
-  const isPlainContent = (message: Message) => plainContentTypes.has(message.msgType)
+      messages.value = result.records
+      page.value = result.page
+      hasMore.value = result.hasMore
 
-  const onForwardMessage = (message: Message) => {
-    messageBubbleActions.forwardMessage(message)
-  }
-
-  const onDeleteMessage = (message: Message) => {
-    messageBubbleActions.deleteMessage(message, {
-      onBeforeDelete: (deletedMessage) => {
-        messages.value = messages.value.filter((item) => item.id !== deletedMessage.id)
+      if (reset) {
+        resetListScroll()
       }
     })
-  }
-
-  const resolveQueryDateRange = () => {
-    if (activeFilter.value !== 'date' || !selectedDateRange.value) return undefined
-    return toBackendDateRange(selectedDateRange.value)
-  }
-
-  const loadMessages = (reset = true) => {
-    const sessionId = chatRecordStore.sessionId
-    if (!sessionId) return
-
-    const seq = ++loadSeq
-
-    if (reset) {
-      page.value = 0
-      hasMore.value = false
-    }
-
-    loading.value = true
-    const msgType = resolveMsgType(activeFilter.value)
-    const dateRange = resolveQueryDateRange()
-    const kw = keyword.value.trim() || undefined
-
-    messageDbStore
-      .loadMessagesFromDb(sessionId, 1, PAGE_SIZE, msgType, dateRange, kw)
-      .then((result) => {
-        if (seq !== loadSeq) return
-
-        messages.value = result.records
-        page.value = result.page
-        hasMore.value = result.hasMore
-
-        if (reset) {
-          resetListScroll()
-        }
-      })
-      .finally(() => {
-        if (seq !== loadSeq) return
-        loading.value = false
-      })
-  }
-
-  const loadMore = () => {
-    const sessionId = chatRecordStore.sessionId
-    if (!sessionId || loading.value || loadingMore.value || !hasMore.value) return
-
-    loadingMore.value = true
-    const msgType = resolveMsgType(activeFilter.value)
-    const dateRange = resolveQueryDateRange()
-    const kw = keyword.value.trim() || undefined
-
-    messageDbStore
-      .loadMessagesFromDb(sessionId, page.value + 1, PAGE_SIZE, msgType, dateRange, kw)
-      .then((result) => {
-        messages.value.push(...result.records)
-        page.value = result.page
-        hasMore.value = result.hasMore
-      })
-      .finally(() => {
-        loadingMore.value = false
-      })
-  }
-
-  const onScroll = (e: Event) => {
-    const target = e.target
-    if (!(target instanceof HTMLElement)) return
-
-    const distance = target.scrollHeight - target.scrollTop - target.clientHeight
-    if (distance <= SCROLL_BOTTOM_THRESHOLD) {
-      loadMore()
-    }
-  }
-
-  watch(activeFilter, (newVal) => {
-    if (newVal === 'date') return
-    selectedDateRange.value = null
-    draftDateRange.value = null
-    loadMessages(true)
-  })
-
-  watch(
-    () => chatRecordStore.sessionId,
-    () => {
-      messages.value = []
-      loadMessages(true)
-    }
-  )
-
-  const debouncedKeywordSearch = useDebounceFn(() => {
-    loadMessages(true)
-  }, 100)
-
-  watch(keyword, () => {
-    debouncedKeywordSearch()
-  })
-
-  onMounted(() => {
-    loadMessages(true)
-    nextTick(() => {
-      ShowCurrentWindow()
+    .finally(() => {
+      if (seq !== loadSeq) return
+      loading.value = false
     })
+}
+
+const loadMore = () => {
+  const sessionId = chatRecordStore.sessionId
+  if (!sessionId || loading.value || loadingMore.value || !hasMore.value) return
+
+  loadingMore.value = true
+  const msgType = resolveMsgType(activeFilter.value)
+  const dateRange = resolveQueryDateRange()
+  const kw = keyword.value.trim() || undefined
+
+  messageDbStore
+    .loadMessagesFromDb(sessionId, page.value + 1, PAGE_SIZE, msgType, dateRange, kw)
+    .then((result) => {
+      messages.value.push(...result.records)
+      page.value = result.page
+      hasMore.value = result.hasMore
+    })
+    .finally(() => {
+      loadingMore.value = false
+    })
+}
+
+const onScroll = (e: Event) => {
+  const target = e.target
+  if (!(target instanceof HTMLElement)) return
+
+  const distance = target.scrollHeight - target.scrollTop - target.clientHeight
+  if (distance <= SCROLL_BOTTOM_THRESHOLD) {
+    loadMore()
+  }
+}
+
+watch(activeFilter, (newVal) => {
+  if (newVal === 'date') return
+  selectedDateRange.value = null
+  draftDateRange.value = null
+  loadMessages(true)
+})
+
+watch(
+  () => chatRecordStore.sessionId,
+  () => {
+    messages.value = []
+    loadMessages(true)
+  }
+)
+
+const debouncedKeywordSearch = useDebounceFn(() => {
+  loadMessages(true)
+}, 100)
+
+watch(keyword, () => {
+  debouncedKeywordSearch()
+})
+
+onMounted(() => {
+  loadMessages(true)
+  nextTick(() => {
+    ShowCurrentWindow()
   })
+})
 </script>
 
 <style scoped lang="scss">

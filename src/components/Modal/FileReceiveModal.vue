@@ -21,50 +21,50 @@
 </template>
 
 <script setup lang="ts">
-  import { useI18n } from 'vue-i18n'
-  import { useEscapeOverlay } from '@/composables/useEscapeOverlayStack'
-  import { getFileIconUrl } from '@/utils/file/fileIcon'
+import { useI18n } from 'vue-i18n'
+import { useEscapeOverlay } from '@/composables/useEscapeOverlayStack'
+import { getFileIconUrl } from '@/utils/file/fileIcon'
 
-  const visible = defineModel<boolean>('show', { default: false })
+const visible = defineModel<boolean>('show', { default: false })
 
-  const props = defineProps<{
-    fileName: string
-    fileType: string
-    fileSize: number | string
-  }>()
+const props = defineProps<{
+  fileName: string
+  fileType: string
+  fileSize: number | string
+}>()
 
-  const emit = defineEmits<{
-    (e: 'receive'): void
-    (e: 'close'): void
-  }>()
+const emit = defineEmits<{
+  (e: 'receive'): void
+  (e: 'close'): void
+}>()
 
-  const { t } = useI18n()
+const { t } = useI18n()
 
-  useEscapeOverlay(() => {
-    visible.value = false
-  }, visible)
+useEscapeOverlay(() => {
+  visible.value = false
+}, visible)
 
-  const formatCompactSize = (size: number | string) => {
-    const bytes = Number(size)
-    if (!Number.isFinite(bytes) || bytes <= 0) return String(size)
-    if (bytes < 1024) return `${bytes}B`
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)}K`
-    if (bytes < 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)}M`
-    return `${(bytes / 1024 / 1024 / 1024).toFixed(1)}G`
-  }
+const formatCompactSize = (size: number | string) => {
+  const bytes = Number(size)
+  if (!Number.isFinite(bytes) || bytes <= 0) return String(size)
+  if (bytes < 1024) return `${bytes}B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)}K`
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)}M`
+  return `${(bytes / 1024 / 1024 / 1024).toFixed(1)}G`
+}
 
-  const iconUrl = computed(() => getFileIconUrl(props.fileName, props.fileType))
+const iconUrl = computed(() => getFileIconUrl(props.fileName, props.fileType))
 
-  const displaySize = computed(() => formatCompactSize(props.fileSize))
+const displaySize = computed(() => formatCompactSize(props.fileSize))
 
-  const onReceive = () => {
-    emit('receive')
-  }
+const onReceive = () => {
+  emit('receive')
+}
 
-  const onClose = () => {
-    visible.value = false
-    emit('close')
-  }
+const onClose = () => {
+  visible.value = false
+  emit('close')
+}
 </script>
 
 <style scoped lang="scss">

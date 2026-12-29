@@ -19,25 +19,25 @@
 </template>
 
 <script setup lang="ts">
-  import { useI18n } from 'vue-i18n'
+import { useI18n } from 'vue-i18n'
 
-  interface Props {
-    width: number
-    height: number
-    cornerRadius: number
-  }
+interface Props {
+  width: number
+  height: number
+  cornerRadius: number
+}
 
-  const props = defineProps<Props>()
-  const emit = defineEmits<{
-    'update:cornerRadius': [value: number]
-  }>()
+const props = defineProps<Props>()
+const emit = defineEmits<{
+  'update:cornerRadius': [value: number]
+}>()
 
-  const { t } = useI18n()
+const { t } = useI18n()
 
-  const cornerRadiusModel = computed({
-    get: () => props.cornerRadius,
-    set: (value: number) => emit('update:cornerRadius', value)
-  })
+const cornerRadiusModel = computed({
+  get: () => props.cornerRadius,
+  set: (value: number) => emit('update:cornerRadius', value)
+})
 </script>
 
 <style lang="scss" scoped>

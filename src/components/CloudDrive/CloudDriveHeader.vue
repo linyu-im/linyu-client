@@ -47,37 +47,37 @@
 </template>
 
 <script setup lang="ts">
-  import CloudDriveTransferDrawer from '@/components/CloudDrive/CloudDriveTransferDrawer.vue'
-  import { ACTIVE_DOWNLOAD_STATUSES, ACTIVE_UPLOAD_STATUSES } from '@/stores/app/homeNavBadge'
-  import { useSpaceDownloadStore } from '@/stores/cloudDrive/spaceDownload'
-  import { useSpaceUploadStore } from '@/stores/cloudDrive/spaceUpload'
-  import { storeToRefs } from 'pinia'
-  import { useI18n } from 'vue-i18n'
+import CloudDriveTransferDrawer from '@/components/CloudDrive/CloudDriveTransferDrawer.vue'
+import { ACTIVE_DOWNLOAD_STATUSES, ACTIVE_UPLOAD_STATUSES } from '@/stores/app/homeNavBadge'
+import { useSpaceDownloadStore } from '@/stores/cloudDrive/spaceDownload'
+import { useSpaceUploadStore } from '@/stores/cloudDrive/spaceUpload'
+import { storeToRefs } from 'pinia'
+import { useI18n } from 'vue-i18n'
 
-  interface Props {
-    title: string
-    storageUsed: string
-    storageTotal: string
-    storagePercent: number
-  }
+interface Props {
+  title: string
+  storageUsed: string
+  storageTotal: string
+  storagePercent: number
+}
 
-  defineProps<Props>()
+defineProps<Props>()
 
-  const { t } = useI18n()
-  const spaceUploadStore = useSpaceUploadStore()
-  const spaceDownloadStore = useSpaceDownloadStore()
-  const { transferDrawerVisible, tasks } = storeToRefs(spaceUploadStore)
-  const { tasks: downloadTasks } = storeToRefs(spaceDownloadStore)
+const { t } = useI18n()
+const spaceUploadStore = useSpaceUploadStore()
+const spaceDownloadStore = useSpaceDownloadStore()
+const { transferDrawerVisible, tasks } = storeToRefs(spaceUploadStore)
+const { tasks: downloadTasks } = storeToRefs(spaceDownloadStore)
 
-  const uploadingCount = computed(() => tasks.value.filter((task) => ACTIVE_UPLOAD_STATUSES.has(task.status)).length)
-  const downloadingCount = computed(
-    () => downloadTasks.value.filter((task) => ACTIVE_DOWNLOAD_STATUSES.has(task.status)).length
-  )
-  const activeTransferCount = computed(() => uploadingCount.value + downloadingCount.value)
+const uploadingCount = computed(() => tasks.value.filter((task) => ACTIVE_UPLOAD_STATUSES.has(task.status)).length)
+const downloadingCount = computed(
+  () => downloadTasks.value.filter((task) => ACTIVE_DOWNLOAD_STATUSES.has(task.status)).length
+)
+const activeTransferCount = computed(() => uploadingCount.value + downloadingCount.value)
 
-  const openTransferDrawer = () => {
-    spaceUploadStore.setTransferDrawerVisible(true)
-  }
+const openTransferDrawer = () => {
+  spaceUploadStore.setTransferDrawerVisible(true)
+}
 </script>
 
 <style scoped lang="scss">

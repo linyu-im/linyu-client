@@ -101,139 +101,139 @@
 </template>
 
 <script setup lang="ts">
-  import ColorTag from '@/components/ColorTag.vue'
-  import { enterpriseApi } from '@/api'
-  import {
-    ENTERPRISE_MEMBER_ROLE_COLORS,
-    hasEnterpriseMemberRoleTag,
-    isEnterpriseMemberRole
-  } from '@/constants/enterprise'
-  import { usePeerInfoStore } from '@/stores/user/peerInfo'
-  import type { EnterprisInfo } from '@/types/api/enterprise'
-  import type { EnterpriseDepartment } from '@/types/api/enterpriseDepartment'
-  import type { EnterpriseMember } from '@/types/api/enterpriseMember'
-  import { useI18n } from 'vue-i18n'
+import ColorTag from '@/components/ColorTag.vue'
+import { enterpriseApi } from '@/api'
+import {
+  ENTERPRISE_MEMBER_ROLE_COLORS,
+  hasEnterpriseMemberRoleTag,
+  isEnterpriseMemberRole
+} from '@/constants/enterprise'
+import { usePeerInfoStore } from '@/stores/user/peerInfo'
+import type { EnterprisInfo } from '@/types/api/enterprise'
+import type { EnterpriseDepartment } from '@/types/api/enterpriseDepartment'
+import type { EnterpriseMember } from '@/types/api/enterpriseMember'
+import { useI18n } from 'vue-i18n'
 
-  const props = defineProps<{
-    enterpriseId: string
-  }>()
+const props = defineProps<{
+  enterpriseId: string
+}>()
 
-  const { t } = useI18n()
-  const peerInfoStore = usePeerInfoStore()
+const { t } = useI18n()
+const peerInfoStore = usePeerInfoStore()
 
-  const enterpriseInfo = computed(() => peerInfoStore.read(props.enterpriseId, 'enterprise') as EnterprisInfo | null)
-  const departments = ref<EnterpriseDepartment[]>([])
-  const currentDepartmentId = ref('')
-  const departmentLoading = ref(false)
+const enterpriseInfo = computed(() => peerInfoStore.read(props.enterpriseId, 'enterprise') as EnterprisInfo | null)
+const departments = ref<EnterpriseDepartment[]>([])
+const currentDepartmentId = ref('')
+const departmentLoading = ref(false)
 
-  const loading = computed(() => (!!props.enterpriseId && !enterpriseInfo.value) || departmentLoading.value)
+const loading = computed(() => (!!props.enterpriseId && !enterpriseInfo.value) || departmentLoading.value)
 
-  const fetchDepartments = (enterpriseId: string) => {
-    departmentLoading.value = true
-    enterpriseApi
-      .getEnterpriseDepartment({ enterpriseId })
-      .then((res) => {
-        if (res.code === 0 && res.data) {
-          departments.value = res.data
-        } else {
-          window.$message.error(res.msg)
-        }
-      })
-      .finally(() => {
-        departmentLoading.value = false
-      })
-  }
-
-  const fetchEnterpriseProfile = () => {
-    if (!props.enterpriseId) return
-
-    departments.value = []
-    currentDepartmentId.value = ''
-    peerInfoStore.get(props.enterpriseId, 'enterprise')
-    fetchDepartments(props.enterpriseId)
-  }
-
-  watch(
-    () => props.enterpriseId,
-    () => {
-      fetchEnterpriseProfile()
-    },
-    { immediate: true }
-  )
-
-  const currentDepartment = computed(() => departments.value.find((item) => item.id === currentDepartmentId.value))
-
-  const departmentBreadcrumb = computed(() => {
-    const byId = new Map(departments.value.map((item) => [item.id, item] as const))
-    const chain: EnterpriseDepartment[] = []
-    const visited = new Set<string>()
-    let cursor: EnterpriseDepartment | undefined = currentDepartment.value
-
-    while (cursor && !visited.has(cursor.id)) {
-      chain.unshift(cursor)
-      visited.add(cursor.id)
-      if (!cursor.parentId) break
-      cursor = byId.get(cursor.parentId)
-    }
-
-    return chain
-  })
-
-  const infoMembers = computed(() => enterpriseInfo.value?.userEnterpriseMembers || [])
-
-  const infoMemberName = computed(() => infoMembers.value[0]?.memberName || infoMembers.value[0]?.username || '-')
-
-  const infoJobTitles = computed(() => {
-    const titles = infoMembers.value.map((item) => item.jobTitle?.trim()).filter((item): item is string => !!item)
-    return [...new Set(titles)]
-  })
-
-  const visibleDepartments = computed(() =>
-    departments.value.filter((item) => {
-      if (!currentDepartmentId.value) return !item.parentId
-      return item.parentId === currentDepartmentId.value
+const fetchDepartments = (enterpriseId: string) => {
+  departmentLoading.value = true
+  enterpriseApi
+    .getEnterpriseDepartment({ enterpriseId })
+    .then((res) => {
+      if (res.code === 0 && res.data) {
+        departments.value = res.data
+      } else {
+        window.$message.error(res.msg)
+      }
     })
-  )
+    .finally(() => {
+      departmentLoading.value = false
+    })
+}
 
-  const visibleMembers = computed<EnterpriseMember[]>(() => {
-    const allMembers = enterpriseInfo.value?.userEnterpriseMembers || []
-    const department = currentDepartment.value
-    if (!department) {
-      return allMembers.filter((item) => !item.departmentId && !item.departmentName)
-    }
+const fetchEnterpriseProfile = () => {
+  if (!props.enterpriseId) return
 
-    if (department.members?.length) return department.members
+  departments.value = []
+  currentDepartmentId.value = ''
+  peerInfoStore.get(props.enterpriseId, 'enterprise')
+  fetchDepartments(props.enterpriseId)
+}
 
-    return allMembers.filter((item) => item.departmentId === department.id || item.departmentName === department.name)
+watch(
+  () => props.enterpriseId,
+  () => {
+    fetchEnterpriseProfile()
+  },
+  { immediate: true }
+)
+
+const currentDepartment = computed(() => departments.value.find((item) => item.id === currentDepartmentId.value))
+
+const departmentBreadcrumb = computed(() => {
+  const byId = new Map(departments.value.map((item) => [item.id, item] as const))
+  const chain: EnterpriseDepartment[] = []
+  const visited = new Set<string>()
+  let cursor: EnterpriseDepartment | undefined = currentDepartment.value
+
+  while (cursor && !visited.has(cursor.id)) {
+    chain.unshift(cursor)
+    visited.add(cursor.id)
+    if (!cursor.parentId) break
+    cursor = byId.get(cursor.parentId)
+  }
+
+  return chain
+})
+
+const infoMembers = computed(() => enterpriseInfo.value?.userEnterpriseMembers || [])
+
+const infoMemberName = computed(() => infoMembers.value[0]?.memberName || infoMembers.value[0]?.username || '-')
+
+const infoJobTitles = computed(() => {
+  const titles = infoMembers.value.map((item) => item.jobTitle?.trim()).filter((item): item is string => !!item)
+  return [...new Set(titles)]
+})
+
+const visibleDepartments = computed(() =>
+  departments.value.filter((item) => {
+    if (!currentDepartmentId.value) return !item.parentId
+    return item.parentId === currentDepartmentId.value
   })
+)
 
-  const joinedDaysText = computed(() => {
-    const validTimes = infoMembers.value
-      .map((item) => item.joinedAt?.trim())
-      .filter((item): item is string => !!item)
-      .map((item) => new Date(item.replace(' ', 'T')).getTime())
-      .filter((time) => Number.isFinite(time))
-
-    if (validTimes.length === 0) return '-'
-
-    const earliestTime = Math.min(...validTimes)
-    const diffMs = Date.now() - earliestTime
-    return Math.max(1, Math.floor(diffMs / (1000 * 60 * 60 * 24))).toString()
-  })
-
-  const onSelectDepartment = (id: string) => {
-    currentDepartmentId.value = id
+const visibleMembers = computed<EnterpriseMember[]>(() => {
+  const allMembers = enterpriseInfo.value?.userEnterpriseMembers || []
+  const department = currentDepartment.value
+  if (!department) {
+    return allMembers.filter((item) => !item.departmentId && !item.departmentName)
   }
 
-  const getRoleTagLabel = (role?: string) => {
-    if (!hasEnterpriseMemberRoleTag(role)) return ''
-    return t(`contacts.enterprise.roles.${role}`)
-  }
+  if (department.members?.length) return department.members
 
-  const getRoleTagColor = (role?: string) => {
-    if (!role || !isEnterpriseMemberRole(role)) return ''
-    return ENTERPRISE_MEMBER_ROLE_COLORS[role] || ''
-  }
+  return allMembers.filter((item) => item.departmentId === department.id || item.departmentName === department.name)
+})
+
+const joinedDaysText = computed(() => {
+  const validTimes = infoMembers.value
+    .map((item) => item.joinedAt?.trim())
+    .filter((item): item is string => !!item)
+    .map((item) => new Date(item.replace(' ', 'T')).getTime())
+    .filter((time) => Number.isFinite(time))
+
+  if (validTimes.length === 0) return '-'
+
+  const earliestTime = Math.min(...validTimes)
+  const diffMs = Date.now() - earliestTime
+  return Math.max(1, Math.floor(diffMs / (1000 * 60 * 60 * 24))).toString()
+})
+
+const onSelectDepartment = (id: string) => {
+  currentDepartmentId.value = id
+}
+
+const getRoleTagLabel = (role?: string) => {
+  if (!hasEnterpriseMemberRoleTag(role)) return ''
+  return t(`contacts.enterprise.roles.${role}`)
+}
+
+const getRoleTagColor = (role?: string) => {
+  if (!role || !isEnterpriseMemberRole(role)) return ''
+  return ENTERPRISE_MEMBER_ROLE_COLORS[role] || ''
+}
 </script>
 
 <style scoped lang="scss">

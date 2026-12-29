@@ -18,95 +18,93 @@
 </template>
 
 <script setup lang="ts">
-  import { usePeerInfoStore } from '@/stores/user/peerInfo'
-  import { useUserStore } from '@/stores/user/user'
-  import type { EnterprisInfo } from '@/types/api/enterprise'
-  import type { GroupInfoResult } from '@/types/api/group'
-  import type { User } from '@/types/api/user'
-  import type { FromType } from '@/types/common'
+import { usePeerInfoStore } from '@/stores/user/peerInfo'
+import { useUserStore } from '@/stores/user/user'
+import type { EnterprisInfo } from '@/types/api/enterprise'
+import type { GroupInfoResult } from '@/types/api/group'
+import type { User } from '@/types/api/user'
+import type { FromType } from '@/types/common'
 
-  const props = withDefaults(
-    defineProps<{
-      id: string
-      type?: FromType
-    }>(),
-    {
-      type: 'user'
-    }
-  )
+const props = withDefaults(
+  defineProps<{
+    id: string
+    type?: FromType
+  }>(),
+  {
+    type: 'user'
+  }
+)
 
-  const emit = defineEmits<{
-    positionChange: []
-    'update:editProfileShow': [show: boolean]
-    'update:addFriendShow': [show: boolean]
-  }>()
+const emit = defineEmits<{
+  positionChange: []
+  'update:editProfileShow': [show: boolean]
+  'update:addFriendShow': [show: boolean]
+}>()
 
-  const userStore = useUserStore()
-  const peerInfoStore = usePeerInfoStore()
-  const editProfileShow = ref(false)
-  const addFriendShow = ref(false)
-  const overlayBlocking = computed(() => editProfileShow.value || addFriendShow.value)
+const userStore = useUserStore()
+const peerInfoStore = usePeerInfoStore()
+const editProfileShow = ref(false)
+const addFriendShow = ref(false)
+const overlayBlocking = computed(() => editProfileShow.value || addFriendShow.value)
 
-  const onEditProfileShow = (show: boolean) => {
-    editProfileShow.value = show
-    emit('update:editProfileShow', show)
+const onEditProfileShow = (show: boolean) => {
+  editProfileShow.value = show
+  emit('update:editProfileShow', show)
+}
+
+const onAddFriendShow = (show: boolean) => {
+  addFriendShow.value = show
+  emit('update:addFriendShow', show)
+}
+
+const userInfo = computed(() => (props.type === 'user' ? (peerInfoStore.read(props.id, 'user') as User | null) : null))
+const groupProfile = computed(() =>
+  props.type === 'group' ? (peerInfoStore.read(props.id, 'group') as GroupInfoResult | null) : null
+)
+const enterpriseInfo = computed(() =>
+  props.type === 'enterprise' ? (peerInfoStore.read(props.id, 'enterprise') as EnterprisInfo | null) : null
+)
+
+const loading = computed(() => {
+  if (!props.id || props.type === 'robot') return false
+  if (props.type === 'user') return !userInfo.value
+  if (props.type === 'group') return !groupProfile.value
+  return !enterpriseInfo.value
+})
+
+const currentUserId = computed(() => userStore.userInfo?.id || userStore.authInfo?.userId || '')
+
+const fetchProfile = () => {
+  if (!props.id || props.type === 'robot') return
+
+  if (props.type === 'enterprise') {
+    peerInfoStore.get(props.id, 'enterprise')
+    return
   }
 
-  const onAddFriendShow = (show: boolean) => {
-    addFriendShow.value = show
-    emit('update:addFriendShow', show)
+  if (props.type === 'group') {
+    peerInfoStore.get(props.id, 'group')
+    return
   }
 
-  const userInfo = computed(() =>
-    props.type === 'user' ? (peerInfoStore.read(props.id, 'user') as User | null) : null
-  )
-  const groupProfile = computed(() =>
-    props.type === 'group' ? (peerInfoStore.read(props.id, 'group') as GroupInfoResult | null) : null
-  )
-  const enterpriseInfo = computed(() =>
-    props.type === 'enterprise' ? (peerInfoStore.read(props.id, 'enterprise') as EnterprisInfo | null) : null
-  )
+  peerInfoStore.get(props.id, 'user')
+}
 
-  const loading = computed(() => {
-    if (!props.id || props.type === 'robot') return false
-    if (props.type === 'user') return !userInfo.value
-    if (props.type === 'group') return !groupProfile.value
-    return !enterpriseInfo.value
-  })
+watch(
+  () => [props.id, props.type] as const,
+  () => {
+    fetchProfile()
+  },
+  { immediate: true }
+)
 
-  const currentUserId = computed(() => userStore.userInfo?.id || userStore.authInfo?.userId || '')
-
-  const fetchProfile = () => {
-    if (!props.id || props.type === 'robot') return
-
-    if (props.type === 'enterprise') {
-      peerInfoStore.get(props.id, 'enterprise')
-      return
-    }
-
-    if (props.type === 'group') {
-      peerInfoStore.get(props.id, 'group')
-      return
-    }
-
-    peerInfoStore.get(props.id, 'user')
+watch(loading, (isLoading) => {
+  if (!isLoading) {
+    nextTick(() => {
+      emit('positionChange')
+    })
   }
-
-  watch(
-    () => [props.id, props.type] as const,
-    () => {
-      fetchProfile()
-    },
-    { immediate: true }
-  )
-
-  watch(loading, (isLoading) => {
-    if (!isLoading) {
-      nextTick(() => {
-        emit('positionChange')
-      })
-    }
-  })
+})
 </script>
 
 <style scoped lang="scss">

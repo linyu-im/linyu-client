@@ -63,80 +63,80 @@
 </template>
 
 <script setup lang="ts">
-  import { storeToRefs } from 'pinia'
-  import { useEscapeOverlay } from '@/composables/useEscapeOverlayStack'
-  import { useAppUpdateStore } from '@/stores/app/appUpdate'
-  import { getAppVersion } from '@/utils/app/version'
-  import { useI18n } from 'vue-i18n'
+import { storeToRefs } from 'pinia'
+import { useEscapeOverlay } from '@/composables/useEscapeOverlayStack'
+import { useAppUpdateStore } from '@/stores/app/appUpdate'
+import { getAppVersion } from '@/utils/app/version'
+import { useI18n } from 'vue-i18n'
 
-  const visible = defineModel<boolean>('show', { default: false })
+const visible = defineModel<boolean>('show', { default: false })
 
-  const { t } = useI18n()
-  const appUpdateStore = useAppUpdateStore()
-  const { checkResult, stage, progress, needForce } = storeToRefs(appUpdateStore)
+const { t } = useI18n()
+const appUpdateStore = useAppUpdateStore()
+const { checkResult, stage, progress, needForce } = storeToRefs(appUpdateStore)
 
-  const version = computed(() => checkResult.value?.latestVersion || '')
-  const description = computed(() => checkResult.value?.updateDesc || '')
-  const currentVersion = ref('')
+const version = computed(() => checkResult.value?.latestVersion || '')
+const description = computed(() => checkResult.value?.updateDesc || '')
+const currentVersion = ref('')
 
-  onMounted(() => {
-    getAppVersion().then((v) => {
-      currentVersion.value = v
-    })
+onMounted(() => {
+  getAppVersion().then((v) => {
+    currentVersion.value = v
   })
+})
 
-  const busy = computed(() => stage.value === 'downloading' || stage.value === 'installing')
-  const canLater = computed(() => !needForce.value)
+const busy = computed(() => stage.value === 'downloading' || stage.value === 'installing')
+const canLater = computed(() => !needForce.value)
 
-  useEscapeOverlay(() => {
-    if (!busy.value && !needForce.value) {
-      visible.value = false
-    }
-  }, visible)
-
-  const showProgress = computed(() => stage.value === 'downloading' || stage.value === 'installing')
-  const progressPercent = computed(() => Math.round((progress.value || 0) * 100))
-  const progressStatus = computed(() => 'default' as const)
-
-  const versionLineKey = computed(() =>
-    stage.value === 'ready' ? 'update.versionCompareDownloaded' : 'update.versionCompare'
-  )
-
-  const progressText = computed(() => {
-    if (stage.value === 'downloading') return t('update.downloading')
-    if (stage.value === 'installing') return t('update.installing')
-    return ''
-  })
-
-  const primaryLabel = computed(() => {
-    if (stage.value === 'error') return t('update.retry')
-    return t('update.now')
-  })
-
-  const onLater = () => {
+useEscapeOverlay(() => {
+  if (!busy.value && !needForce.value) {
     visible.value = false
   }
+}, visible)
 
-  const onCancel = () => {
-    appUpdateStore.cancelDownload().catch(() => undefined)
-  }
+const showProgress = computed(() => stage.value === 'downloading' || stage.value === 'installing')
+const progressPercent = computed(() => Math.round((progress.value || 0) * 100))
+const progressStatus = computed(() => 'default' as const)
 
-  const onPrimary = () => {
-    if (busy.value) return
-    appUpdateStore.updateNow().catch(() => {
-      window.$message?.error(t('update.installFailed'))
+const versionLineKey = computed(() =>
+  stage.value === 'ready' ? 'update.versionCompareDownloaded' : 'update.versionCompare'
+)
+
+const progressText = computed(() => {
+  if (stage.value === 'downloading') return t('update.downloading')
+  if (stage.value === 'installing') return t('update.installing')
+  return ''
+})
+
+const primaryLabel = computed(() => {
+  if (stage.value === 'error') return t('update.retry')
+  return t('update.now')
+})
+
+const onLater = () => {
+  visible.value = false
+}
+
+const onCancel = () => {
+  appUpdateStore.cancelDownload().catch(() => undefined)
+}
+
+const onPrimary = () => {
+  if (busy.value) return
+  appUpdateStore.updateNow().catch(() => {
+    window.$message?.error(t('update.installFailed'))
+  })
+}
+
+watch(visible, (show) => {
+  if (show && stage.value === 'error') {
+    appUpdateStore.$patch((state) => {
+      state.stage = 'idle'
+      state.progress = 0
+      state.errorMsg = ''
     })
   }
-
-  watch(visible, (show) => {
-    if (show && stage.value === 'error') {
-      appUpdateStore.$patch((state) => {
-        state.stage = 'idle'
-        state.progress = 0
-        state.errorMsg = ''
-      })
-    }
-  })
+})
 </script>
 
 <style scoped lang="scss">

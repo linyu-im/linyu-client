@@ -1,0 +1,9 @@
+# Match the LF line endings required by Biome, including on Windows.
+/*.ts text eol=lf
+/*.json text eol=lf
+/src/**/*.ts text eol=lf
+/src/**/*.tsx text eol=lf
+/src/**/*.js text eol=lf
+/src/**/*.jsx text eol=lf
+/src/**/*.vue text eol=lf
+/src/**/*.json text eol=lf

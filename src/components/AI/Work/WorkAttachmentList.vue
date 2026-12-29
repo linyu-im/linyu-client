@@ -21,40 +21,40 @@
 </template>
 
 <script setup lang="ts">
-  import type { WorkAttachmentRecord } from '@/db/workAssistant'
-  import { useI18n } from 'vue-i18n'
+import type { WorkAttachmentRecord } from '@/db/workAssistant'
+import { useI18n } from 'vue-i18n'
 
-  withDefaults(
-    defineProps<{
-      attachments: WorkAttachmentRecord[]
-      removable?: boolean
-      compact?: boolean
-    }>(),
-    {
-      removable: false,
-      compact: false
-    }
-  )
-
-  const emit = defineEmits<{ remove: [id: string] }>()
-  const { t } = useI18n()
-
-  const attachmentIcon = (category: WorkAttachmentRecord['category']) => {
-    if (category === 'image') return '#image'
-    if (category === 'spreadsheet') return '#chart'
-    if (category === 'archive') return '#folder'
-    return '#document'
+withDefaults(
+  defineProps<{
+    attachments: WorkAttachmentRecord[]
+    removable?: boolean
+    compact?: boolean
+  }>(),
+  {
+    removable: false,
+    compact: false
   }
+)
 
-  const formatSize = (size: number) => {
-    if (!size) return t('ai.work.attachments.localFile')
-    if (size < 1024) return `${size} B`
-    if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`
-    return `${(size / 1024 / 1024).toFixed(1)} MB`
-  }
+const emit = defineEmits<{ remove: [id: string] }>()
+const { t } = useI18n()
 
-  const attachmentMeta = (attachment: WorkAttachmentRecord) =>
-    `${t(`ai.work.attachments.categories.${attachment.category}`)} · ${formatSize(attachment.size)}`
+const attachmentIcon = (category: WorkAttachmentRecord['category']) => {
+  if (category === 'image') return '#image'
+  if (category === 'spreadsheet') return '#chart'
+  if (category === 'archive') return '#folder'
+  return '#document'
+}
+
+const formatSize = (size: number) => {
+  if (!size) return t('ai.work.attachments.localFile')
+  if (size < 1024) return `${size} B`
+  if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`
+  return `${(size / 1024 / 1024).toFixed(1)} MB`
+}
+
+const attachmentMeta = (attachment: WorkAttachmentRecord) =>
+  `${t(`ai.work.attachments.categories.${attachment.category}`)} · ${formatSize(attachment.size)}`
 </script>
 
 <style scoped lang="scss">

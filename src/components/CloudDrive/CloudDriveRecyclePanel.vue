@@ -113,250 +113,250 @@
 </template>
 
 <script setup lang="ts">
-  import { spaceRecycleApi } from '@/api'
-  import type { SpaceRecycle } from '@/types/api/spaceRecycle'
-  import { getDriveListFileIconUrl } from '@/utils/file/fileIcon'
-  import type { DropdownOption } from 'naive-ui'
-  import { useI18n } from 'vue-i18n'
+import { spaceRecycleApi } from '@/api'
+import type { SpaceRecycle } from '@/types/api/spaceRecycle'
+import { getDriveListFileIconUrl } from '@/utils/file/fileIcon'
+import type { DropdownOption } from 'naive-ui'
+import { useI18n } from 'vue-i18n'
 
-  interface Props {
-    searchKeyword?: string
+interface Props {
+  searchKeyword?: string
+}
+
+const props = withDefaults(defineProps<Props>(), {
+  searchKeyword: ''
+})
+
+const { t } = useI18n()
+const dialog = useDialog()
+
+const emit = defineEmits<{
+  restored: []
+  deleted: []
+  cleared: []
+}>()
+
+const itemList = ref<SpaceRecycle[]>([])
+const listLoading = ref(false)
+const restoring = ref(false)
+const deleting = ref(false)
+const clearing = ref(false)
+const selectedIds = ref(new Set<string>())
+
+const filteredItems = computed(() => {
+  const keyword = props.searchKeyword.trim().toLowerCase()
+  if (!keyword) return itemList.value
+  return itemList.value.filter((item) => item.fileName.toLowerCase().includes(keyword))
+})
+
+const showEmpty = computed(() => !listLoading.value && filteredItems.value.length === 0)
+const hasSelection = computed(() => selectedIds.value.size > 0)
+const allSelected = computed(() => {
+  const list = filteredItems.value
+  return list.length > 0 && list.every((item) => selectedIds.value.has(item.id))
+})
+const someSelected = computed(() => filteredItems.value.some((item) => selectedIds.value.has(item.id)))
+
+const rowMoreOptions = computed<DropdownOption[]>(() => [
+  { label: () => t('drive.recycle.actions.restore'), key: 'restore' },
+  {
+    label: () => t('drive.recycle.actions.delete'),
+    key: 'delete',
+    props: { class: 'cloud-drive-recycle__menu-item--danger' }
   }
+])
 
-  const props = withDefaults(defineProps<Props>(), {
-    searchKeyword: ''
-  })
+const formatBytes = (bytes: number) => {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B'
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`
+  if (bytes < 1024 * 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024 / 1024).toFixed(1)} GB`
+  return `${(bytes / 1024 / 1024 / 1024 / 1024).toFixed(1)} TB`
+}
 
-  const { t } = useI18n()
-  const dialog = useDialog()
+const fileIconSrc = (item: SpaceRecycle) => getDriveListFileIconUrl(item.fileName, item.isDir)
 
-  const emit = defineEmits<{
-    restored: []
-    deleted: []
-    cleared: []
-  }>()
+const getSizeLabel = (item: SpaceRecycle) => {
+  if (item.isDir) return '-'
+  return formatBytes(item.fileSize)
+}
 
-  const itemList = ref<SpaceRecycle[]>([])
-  const listLoading = ref(false)
-  const restoring = ref(false)
-  const deleting = ref(false)
-  const clearing = ref(false)
-  const selectedIds = ref(new Set<string>())
+const formatExpireRemain = (expireAt: string) => {
+  const expireTime = new Date(expireAt.replace(/-/g, '/')).getTime()
+  if (!Number.isFinite(expireTime)) return expireAt
 
-  const filteredItems = computed(() => {
-    const keyword = props.searchKeyword.trim().toLowerCase()
-    if (!keyword) return itemList.value
-    return itemList.value.filter((item) => item.fileName.toLowerCase().includes(keyword))
-  })
+  const remainMs = expireTime - Date.now()
+  if (remainMs <= 0) return t('drive.recycle.expireRemain.expired')
 
-  const showEmpty = computed(() => !listLoading.value && filteredItems.value.length === 0)
-  const hasSelection = computed(() => selectedIds.value.size > 0)
-  const allSelected = computed(() => {
-    const list = filteredItems.value
-    return list.length > 0 && list.every((item) => selectedIds.value.has(item.id))
-  })
-  const someSelected = computed(() => filteredItems.value.some((item) => selectedIds.value.has(item.id)))
+  const minuteMs = 60 * 1000
+  const hourMs = 60 * minuteMs
+  const dayMs = 24 * hourMs
 
-  const rowMoreOptions = computed<DropdownOption[]>(() => [
-    { label: () => t('drive.recycle.actions.restore'), key: 'restore' },
-    {
-      label: () => t('drive.recycle.actions.delete'),
-      key: 'delete',
-      props: { class: 'cloud-drive-recycle__menu-item--danger' }
-    }
-  ])
-
-  const formatBytes = (bytes: number) => {
-    if (!Number.isFinite(bytes) || bytes <= 0) return '0 B'
-    if (bytes < 1024) return `${bytes} B`
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-    if (bytes < 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`
-    if (bytes < 1024 * 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024 / 1024).toFixed(1)} GB`
-    return `${(bytes / 1024 / 1024 / 1024 / 1024).toFixed(1)} TB`
+  if (remainMs >= dayMs) {
+    return t('drive.recycle.expireRemain.days', { count: Math.floor(remainMs / dayMs) })
   }
-
-  const fileIconSrc = (item: SpaceRecycle) => getDriveListFileIconUrl(item.fileName, item.isDir)
-
-  const getSizeLabel = (item: SpaceRecycle) => {
-    if (item.isDir) return '-'
-    return formatBytes(item.fileSize)
+  if (remainMs >= hourMs) {
+    return t('drive.recycle.expireRemain.hours', { count: Math.floor(remainMs / hourMs) })
   }
+  return t('drive.recycle.expireRemain.minutes', { count: Math.max(1, Math.floor(remainMs / minuteMs)) })
+}
 
-  const formatExpireRemain = (expireAt: string) => {
-    const expireTime = new Date(expireAt.replace(/-/g, '/')).getTime()
-    if (!Number.isFinite(expireTime)) return expireAt
-
-    const remainMs = expireTime - Date.now()
-    if (remainMs <= 0) return t('drive.recycle.expireRemain.expired')
-
-    const minuteMs = 60 * 1000
-    const hourMs = 60 * minuteMs
-    const dayMs = 24 * hourMs
-
-    if (remainMs >= dayMs) {
-      return t('drive.recycle.expireRemain.days', { count: Math.floor(remainMs / dayMs) })
-    }
-    if (remainMs >= hourMs) {
-      return t('drive.recycle.expireRemain.hours', { count: Math.floor(remainMs / hourMs) })
-    }
-    return t('drive.recycle.expireRemain.minutes', { count: Math.max(1, Math.floor(remainMs / minuteMs)) })
-  }
-
-  const fetchRecycleList = () => {
-    listLoading.value = true
-    spaceRecycleApi
-      .listSpaceUserRecycle()
-      .then((res) => {
-        if (res.code === 0 && res.data) {
-          itemList.value = res.data
-          selectedIds.value = new Set()
-        } else {
-          window.$message.error(res.msg)
-        }
-      })
-      .finally(() => {
-        listLoading.value = false
-      })
-  }
-
-  const toggleSelect = (id: string) => {
-    const next = new Set(selectedIds.value)
-    if (next.has(id)) next.delete(id)
-    else next.add(id)
-    selectedIds.value = next
-  }
-
-  const setSelected = (id: string, checked: boolean) => {
-    const next = new Set(selectedIds.value)
-    if (checked) next.add(id)
-    else next.delete(id)
-    selectedIds.value = next
-  }
-
-  const setAllSelected = (checked: boolean) => {
-    const next = new Set(selectedIds.value)
-    for (const item of filteredItems.value) {
-      if (checked) next.add(item.id)
-      else next.delete(item.id)
-    }
-    selectedIds.value = next
-  }
-
-  const confirmRestoreSelected = (ids?: string[]) => {
-    const spaceRecycleIds = ids ?? [...selectedIds.value]
-    if (spaceRecycleIds.length === 0 || restoring.value) return
-
-    dialog.warning({
-      title: t('drive.recycle.restore.confirmTitle'),
-      content: t('drive.recycle.restore.confirmContent', { count: spaceRecycleIds.length }),
-      positiveText: t('drive.recycle.restore.confirm'),
-      negativeText: t('drive.recycle.restore.cancel'),
-      showIcon: false,
-      positiveButtonProps: { type: 'primary' },
-      negativeButtonProps: { ghost: false, size: 'small' },
-      onPositiveClick: () => {
-        restoring.value = true
-        return spaceRecycleApi
-          .restoreSpaceUserRecycle({ spaceRecycleIds })
-          .then((res) => {
-            if (res.code === 0) {
-              selectedIds.value = new Set()
-              fetchRecycleList()
-              emit('restored')
-              window.$message.success(t('drive.recycle.restore.success'))
-            } else {
-              window.$message.error(res.msg)
-            }
-          })
-          .finally(() => {
-            restoring.value = false
-          })
+const fetchRecycleList = () => {
+  listLoading.value = true
+  spaceRecycleApi
+    .listSpaceUserRecycle()
+    .then((res) => {
+      if (res.code === 0 && res.data) {
+        itemList.value = res.data
+        selectedIds.value = new Set()
+      } else {
+        window.$message.error(res.msg)
       }
     })
-  }
-
-  const confirmDeleteSelected = (ids?: string[]) => {
-    const spaceRecycleIds = ids ?? [...selectedIds.value]
-    if (spaceRecycleIds.length === 0 || deleting.value) return
-
-    dialog.warning({
-      title: t('drive.recycle.delete.confirmTitle'),
-      content: t('drive.recycle.delete.confirmContent', { count: spaceRecycleIds.length }),
-      positiveText: t('drive.recycle.delete.confirm'),
-      negativeText: t('drive.recycle.delete.cancel'),
-      showIcon: false,
-      positiveButtonProps: { type: 'error' },
-      negativeButtonProps: { ghost: false, size: 'small' },
-      onPositiveClick: () => {
-        deleting.value = true
-        return spaceRecycleApi
-          .deleteSpaceUserRecycle({ spaceRecycleIds })
-          .then((res) => {
-            if (res.code === 0) {
-              selectedIds.value = new Set()
-              fetchRecycleList()
-              emit('deleted')
-              window.$message.success(t('drive.recycle.delete.success'))
-            } else {
-              window.$message.error(res.msg)
-            }
-          })
-          .finally(() => {
-            deleting.value = false
-          })
-      }
+    .finally(() => {
+      listLoading.value = false
     })
-  }
+}
 
-  const onRowMoreSelect = (key: string | number, item: SpaceRecycle) => {
-    if (key === 'restore') {
-      confirmRestoreSelected([item.id])
-      return
+const toggleSelect = (id: string) => {
+  const next = new Set(selectedIds.value)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
+  selectedIds.value = next
+}
+
+const setSelected = (id: string, checked: boolean) => {
+  const next = new Set(selectedIds.value)
+  if (checked) next.add(id)
+  else next.delete(id)
+  selectedIds.value = next
+}
+
+const setAllSelected = (checked: boolean) => {
+  const next = new Set(selectedIds.value)
+  for (const item of filteredItems.value) {
+    if (checked) next.add(item.id)
+    else next.delete(item.id)
+  }
+  selectedIds.value = next
+}
+
+const confirmRestoreSelected = (ids?: string[]) => {
+  const spaceRecycleIds = ids ?? [...selectedIds.value]
+  if (spaceRecycleIds.length === 0 || restoring.value) return
+
+  dialog.warning({
+    title: t('drive.recycle.restore.confirmTitle'),
+    content: t('drive.recycle.restore.confirmContent', { count: spaceRecycleIds.length }),
+    positiveText: t('drive.recycle.restore.confirm'),
+    negativeText: t('drive.recycle.restore.cancel'),
+    showIcon: false,
+    positiveButtonProps: { type: 'primary' },
+    negativeButtonProps: { ghost: false, size: 'small' },
+    onPositiveClick: () => {
+      restoring.value = true
+      return spaceRecycleApi
+        .restoreSpaceUserRecycle({ spaceRecycleIds })
+        .then((res) => {
+          if (res.code === 0) {
+            selectedIds.value = new Set()
+            fetchRecycleList()
+            emit('restored')
+            window.$message.success(t('drive.recycle.restore.success'))
+          } else {
+            window.$message.error(res.msg)
+          }
+        })
+        .finally(() => {
+          restoring.value = false
+        })
     }
-    if (key === 'delete') {
-      confirmDeleteSelected([item.id])
+  })
+}
+
+const confirmDeleteSelected = (ids?: string[]) => {
+  const spaceRecycleIds = ids ?? [...selectedIds.value]
+  if (spaceRecycleIds.length === 0 || deleting.value) return
+
+  dialog.warning({
+    title: t('drive.recycle.delete.confirmTitle'),
+    content: t('drive.recycle.delete.confirmContent', { count: spaceRecycleIds.length }),
+    positiveText: t('drive.recycle.delete.confirm'),
+    negativeText: t('drive.recycle.delete.cancel'),
+    showIcon: false,
+    positiveButtonProps: { type: 'error' },
+    negativeButtonProps: { ghost: false, size: 'small' },
+    onPositiveClick: () => {
+      deleting.value = true
+      return spaceRecycleApi
+        .deleteSpaceUserRecycle({ spaceRecycleIds })
+        .then((res) => {
+          if (res.code === 0) {
+            selectedIds.value = new Set()
+            fetchRecycleList()
+            emit('deleted')
+            window.$message.success(t('drive.recycle.delete.success'))
+          } else {
+            window.$message.error(res.msg)
+          }
+        })
+        .finally(() => {
+          deleting.value = false
+        })
     }
-  }
-
-  const confirmClearRecycle = () => {
-    if (itemList.value.length === 0 || clearing.value) return
-
-    dialog.warning({
-      title: t('drive.recycle.clear.confirmTitle'),
-      content: t('drive.recycle.clear.confirmContent'),
-      positiveText: t('drive.recycle.clear.confirm'),
-      negativeText: t('drive.recycle.clear.cancel'),
-      showIcon: false,
-      positiveButtonProps: { type: 'error' },
-      negativeButtonProps: { ghost: false, size: 'small' },
-      onPositiveClick: () => {
-        clearing.value = true
-        return spaceRecycleApi
-          .clearSpaceUserRecycle()
-          .then((res) => {
-            if (res.code === 0) {
-              selectedIds.value = new Set()
-              fetchRecycleList()
-              emit('cleared')
-              window.$message.success(t('drive.recycle.clear.success'))
-            } else {
-              window.$message.error(res.msg)
-            }
-          })
-          .finally(() => {
-            clearing.value = false
-          })
-      }
-    })
-  }
-
-  onMounted(() => {
-    fetchRecycleList()
   })
+}
 
-  onActivated(() => {
-    fetchRecycleList()
+const onRowMoreSelect = (key: string | number, item: SpaceRecycle) => {
+  if (key === 'restore') {
+    confirmRestoreSelected([item.id])
+    return
+  }
+  if (key === 'delete') {
+    confirmDeleteSelected([item.id])
+  }
+}
+
+const confirmClearRecycle = () => {
+  if (itemList.value.length === 0 || clearing.value) return
+
+  dialog.warning({
+    title: t('drive.recycle.clear.confirmTitle'),
+    content: t('drive.recycle.clear.confirmContent'),
+    positiveText: t('drive.recycle.clear.confirm'),
+    negativeText: t('drive.recycle.clear.cancel'),
+    showIcon: false,
+    positiveButtonProps: { type: 'error' },
+    negativeButtonProps: { ghost: false, size: 'small' },
+    onPositiveClick: () => {
+      clearing.value = true
+      return spaceRecycleApi
+        .clearSpaceUserRecycle()
+        .then((res) => {
+          if (res.code === 0) {
+            selectedIds.value = new Set()
+            fetchRecycleList()
+            emit('cleared')
+            window.$message.success(t('drive.recycle.clear.success'))
+          } else {
+            window.$message.error(res.msg)
+          }
+        })
+        .finally(() => {
+          clearing.value = false
+        })
+    }
   })
+}
+
+onMounted(() => {
+  fetchRecycleList()
+})
+
+onActivated(() => {
+  fetchRecycleList()
+})
 </script>
 
 <style scoped lang="scss">

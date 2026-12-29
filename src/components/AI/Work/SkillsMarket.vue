@@ -78,88 +78,88 @@
 </template>
 
 <script setup lang="ts">
-  import { useWorkAssistantStore } from '@/stores/app/workAssistant'
-  import { parseWorkError } from '@/services/workError'
-  import { useI18n } from 'vue-i18n'
+import { useWorkAssistantStore } from '@/stores/app/workAssistant'
+import { parseWorkError } from '@/services/workError'
+import { useI18n } from 'vue-i18n'
 
-  const { t } = useI18n()
-  const dialog = useDialog()
-  const store = useWorkAssistantStore()
-  const query = ref('')
-  const activeFilter = ref('all')
-  const busyId = ref('')
+const { t } = useI18n()
+const dialog = useDialog()
+const store = useWorkAssistantStore()
+const query = ref('')
+const activeFilter = ref('all')
+const busyId = ref('')
 
-  const filters = computed(() => {
-    const categories = Array.from(new Set(store.skills.map((skill) => skill.category.trim()).filter(Boolean))).sort(
-      (a, b) => a.localeCompare(b)
-    )
-    return ['all', ...categories]
+const filters = computed(() => {
+  const categories = Array.from(new Set(store.skills.map((skill) => skill.category.trim()).filter(Boolean))).sort(
+    (a, b) => a.localeCompare(b)
+  )
+  return ['all', ...categories]
+})
+
+const filteredSkills = computed(() => {
+  const keyword = query.value.trim().toLowerCase()
+  return store.skills.filter((skill) => {
+    const categoryMatches = activeFilter.value === 'all' || skill.category === activeFilter.value
+    const textMatches =
+      !keyword ||
+      `${skill.name} ${skill.description} ${skill.capabilities.join(' ')} ${skill.category}`
+        .toLowerCase()
+        .includes(keyword)
+    return categoryMatches && textMatches
   })
+})
 
-  const filteredSkills = computed(() => {
-    const keyword = query.value.trim().toLowerCase()
-    return store.skills.filter((skill) => {
-      const categoryMatches = activeFilter.value === 'all' || skill.category === activeFilter.value
-      const textMatches =
-        !keyword ||
-        `${skill.name} ${skill.description} ${skill.capabilities.join(' ')} ${skill.category}`
-          .toLowerCase()
-          .includes(keyword)
-      return categoryMatches && textMatches
-    })
-  })
+const showError = (error: unknown) => {
+  window.$message?.error(t(parseWorkError(error).key))
+}
 
-  const showError = (error: unknown) => {
-    window.$message?.error(t(parseWorkError(error).key))
+const onInstall = async (id: string) => {
+  busyId.value = id
+  try {
+    await store.installSkill(id)
+    window.$message?.success(t('ai.work.skills.installed'))
+  } catch (error) {
+    showError(error)
+  } finally {
+    busyId.value = ''
   }
+}
 
-  const onInstall = async (id: string) => {
-    busyId.value = id
-    try {
-      await store.installSkill(id)
-      window.$message?.success(t('ai.work.skills.installed'))
-    } catch (error) {
-      showError(error)
-    } finally {
-      busyId.value = ''
+const onUninstall = (skill: { id: string; name: string }) => {
+  dialog.warning({
+    title: t('ai.work.skills.uninstall'),
+    content: t('ai.work.skills.uninstallConfirm', { name: skill.name }),
+    positiveText: t('ai.work.skills.uninstall'),
+    negativeText: t('common.cancel'),
+    onPositiveClick: () => {
+      busyId.value = skill.id
+      return store
+        .uninstallSkill(skill.id)
+        .then(() => {
+          window.$message?.success(t('ai.work.skills.uninstalled'))
+        })
+        .catch(showError)
+        .finally(() => {
+          busyId.value = ''
+        })
     }
-  }
-
-  const onUninstall = (skill: { id: string; name: string }) => {
-    dialog.warning({
-      title: t('ai.work.skills.uninstall'),
-      content: t('ai.work.skills.uninstallConfirm', { name: skill.name }),
-      positiveText: t('ai.work.skills.uninstall'),
-      negativeText: t('common.cancel'),
-      onPositiveClick: () => {
-        busyId.value = skill.id
-        return store
-          .uninstallSkill(skill.id)
-          .then(() => {
-            window.$message?.success(t('ai.work.skills.uninstalled'))
-          })
-          .catch(showError)
-          .finally(() => {
-            busyId.value = ''
-          })
-      }
-    })
-  }
-
-  const onToggle = async (id: string, enabled: boolean) => {
-    busyId.value = id
-    try {
-      await store.toggleSkill(id, enabled)
-    } catch (error) {
-      showError(error)
-    } finally {
-      busyId.value = ''
-    }
-  }
-
-  onMounted(() => {
-    store.refreshSkills().catch(showError)
   })
+}
+
+const onToggle = async (id: string, enabled: boolean) => {
+  busyId.value = id
+  try {
+    await store.toggleSkill(id, enabled)
+  } catch (error) {
+    showError(error)
+  } finally {
+    busyId.value = ''
+  }
+}
+
+onMounted(() => {
+  store.refreshSkills().catch(showError)
+})
 </script>
 
 <style scoped lang="scss">

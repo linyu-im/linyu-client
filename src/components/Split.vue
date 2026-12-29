@@ -11,77 +11,77 @@
 </template>
 
 <script setup lang="ts">
-  interface Props {
-    direction?: 'horizontal' | 'vertical'
-    fixed?: 'first' | 'second'
-    minSize?: number
-    maxSize?: number
-    defaultSize?: number
+interface Props {
+  direction?: 'horizontal' | 'vertical'
+  fixed?: 'first' | 'second'
+  minSize?: number
+  maxSize?: number
+  defaultSize?: number
+}
+
+const props = withDefaults(defineProps<Props>(), {
+  direction: 'horizontal',
+  fixed: 'first',
+  minSize: 180,
+  maxSize: 300,
+  defaultSize: 240
+})
+
+const panelSize = ref(props.defaultSize)
+const isResizing = ref(false)
+
+const sizeProp = computed(() => (props.direction === 'vertical' ? 'height' : 'width'))
+
+const clampSize = (size: number) => Math.min(props.maxSize, Math.max(props.minSize, size))
+
+watch(
+  () => [props.defaultSize, props.minSize, props.maxSize] as const,
+  ([defaultSize]) => {
+    if (isResizing.value) return
+    panelSize.value = clampSize(defaultSize)
+  }
+)
+
+const firstPanelStyle = computed(() => {
+  if (props.fixed === 'first') {
+    return { [sizeProp.value]: panelSize.value + 'px', flexShrink: 0 }
+  }
+  return { flex: '1' }
+})
+
+const secondPanelStyle = computed(() => {
+  if (props.fixed === 'second') {
+    return { [sizeProp.value]: panelSize.value + 'px', flexShrink: 0 }
+  }
+  return { flex: '1 1 0', minWidth: 0 }
+})
+
+const onResizeStart = (e: MouseEvent) => {
+  e.preventDefault()
+  isResizing.value = true
+  const startPos = props.direction === 'vertical' ? e.clientY : e.clientX
+  const startSize = panelSize.value
+
+  const onMouseMove = (moveEvent: MouseEvent) => {
+    const currentPos = props.direction === 'vertical' ? moveEvent.clientY : moveEvent.clientX
+    const delta = currentPos - startPos
+    const adjustedDelta = props.fixed === 'second' ? -delta : delta
+    panelSize.value = clampSize(startSize + adjustedDelta)
   }
 
-  const props = withDefaults(defineProps<Props>(), {
-    direction: 'horizontal',
-    fixed: 'first',
-    minSize: 180,
-    maxSize: 300,
-    defaultSize: 240
-  })
-
-  const panelSize = ref(props.defaultSize)
-  const isResizing = ref(false)
-
-  const sizeProp = computed(() => (props.direction === 'vertical' ? 'height' : 'width'))
-
-  const clampSize = (size: number) => Math.min(props.maxSize, Math.max(props.minSize, size))
-
-  watch(
-    () => [props.defaultSize, props.minSize, props.maxSize] as const,
-    ([defaultSize]) => {
-      if (isResizing.value) return
-      panelSize.value = clampSize(defaultSize)
-    }
-  )
-
-  const firstPanelStyle = computed(() => {
-    if (props.fixed === 'first') {
-      return { [sizeProp.value]: panelSize.value + 'px', flexShrink: 0 }
-    }
-    return { flex: '1' }
-  })
-
-  const secondPanelStyle = computed(() => {
-    if (props.fixed === 'second') {
-      return { [sizeProp.value]: panelSize.value + 'px', flexShrink: 0 }
-    }
-    return { flex: '1 1 0', minWidth: 0 }
-  })
-
-  const onResizeStart = (e: MouseEvent) => {
-    e.preventDefault()
-    isResizing.value = true
-    const startPos = props.direction === 'vertical' ? e.clientY : e.clientX
-    const startSize = panelSize.value
-
-    const onMouseMove = (moveEvent: MouseEvent) => {
-      const currentPos = props.direction === 'vertical' ? moveEvent.clientY : moveEvent.clientX
-      const delta = currentPos - startPos
-      const adjustedDelta = props.fixed === 'second' ? -delta : delta
-      panelSize.value = clampSize(startSize + adjustedDelta)
-    }
-
-    const onMouseUp = () => {
-      isResizing.value = false
-      document.removeEventListener('mousemove', onMouseMove)
-      document.removeEventListener('mouseup', onMouseUp)
-      document.body.style.cursor = ''
-      document.body.style.userSelect = ''
-    }
-
-    document.body.style.cursor = props.direction === 'vertical' ? 'row-resize' : 'col-resize'
-    document.body.style.userSelect = 'none'
-    document.addEventListener('mousemove', onMouseMove)
-    document.addEventListener('mouseup', onMouseUp)
+  const onMouseUp = () => {
+    isResizing.value = false
+    document.removeEventListener('mousemove', onMouseMove)
+    document.removeEventListener('mouseup', onMouseUp)
+    document.body.style.cursor = ''
+    document.body.style.userSelect = ''
   }
+
+  document.body.style.cursor = props.direction === 'vertical' ? 'row-resize' : 'col-resize'
+  document.body.style.userSelect = 'none'
+  document.addEventListener('mousemove', onMouseMove)
+  document.addEventListener('mouseup', onMouseUp)
+}
 </script>
 
 <style scoped lang="scss">

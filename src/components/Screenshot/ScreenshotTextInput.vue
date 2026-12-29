@@ -13,69 +13,69 @@
 </template>
 
 <script setup lang="ts">
-  import { useI18n } from 'vue-i18n'
-  import { getScreenshotTextFontSize } from '@/constants/screenshot'
-  import type { Point } from '@/types/screenshot'
+import { useI18n } from 'vue-i18n'
+import { getScreenshotTextFontSize } from '@/constants/screenshot'
+import type { Point } from '@/types/screenshot'
 
-  interface Props {
-    position: Point
-    strokeColor: string
-    strokeWidth: number
+interface Props {
+  position: Point
+  strokeColor: string
+  strokeWidth: number
+}
+
+const props = defineProps<Props>()
+const emit = defineEmits<{
+  submit: [content: string]
+  cancel: []
+}>()
+
+const { t } = useI18n()
+const inputRef = ref<HTMLTextAreaElement | null>(null)
+const value = ref('')
+const canBlur = ref(false)
+
+const inputStyle = computed(() => ({
+  left: `${props.position.x}px`,
+  top: `${props.position.y}px`,
+  color: props.strokeColor,
+  fontSize: `${getScreenshotTextFontSize(props.strokeWidth)}px`,
+  minWidth: `${Math.max(80, getScreenshotTextFontSize(props.strokeWidth) * 4)}px`,
+  caretColor: props.strokeColor
+}))
+
+const onSubmit = () => {
+  emit('submit', value.value)
+}
+
+const onCancel = () => {
+  emit('cancel')
+}
+
+const onBlur = () => {
+  if (!canBlur.value) return
+  onSubmit()
+}
+
+const onKeydown = (event: KeyboardEvent) => {
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    onCancel()
+    return
   }
-
-  const props = defineProps<Props>()
-  const emit = defineEmits<{
-    submit: [content: string]
-    cancel: []
-  }>()
-
-  const { t } = useI18n()
-  const inputRef = ref<HTMLTextAreaElement | null>(null)
-  const value = ref('')
-  const canBlur = ref(false)
-
-  const inputStyle = computed(() => ({
-    left: `${props.position.x}px`,
-    top: `${props.position.y}px`,
-    color: props.strokeColor,
-    fontSize: `${getScreenshotTextFontSize(props.strokeWidth)}px`,
-    minWidth: `${Math.max(80, getScreenshotTextFontSize(props.strokeWidth) * 4)}px`,
-    caretColor: props.strokeColor
-  }))
-
-  const onSubmit = () => {
-    emit('submit', value.value)
-  }
-
-  const onCancel = () => {
-    emit('cancel')
-  }
-
-  const onBlur = () => {
-    if (!canBlur.value) return
+  if (event.key === 'Enter' && !event.shiftKey) {
+    event.preventDefault()
     onSubmit()
   }
+}
 
-  const onKeydown = (event: KeyboardEvent) => {
-    if (event.key === 'Escape') {
-      event.preventDefault()
-      onCancel()
-      return
-    }
-    if (event.key === 'Enter' && !event.shiftKey) {
-      event.preventDefault()
-      onSubmit()
-    }
-  }
-
-  onMounted(() => {
-    nextTick(() => {
-      inputRef.value?.focus()
-      requestAnimationFrame(() => {
-        canBlur.value = true
-      })
+onMounted(() => {
+  nextTick(() => {
+    inputRef.value?.focus()
+    requestAnimationFrame(() => {
+      canBlur.value = true
     })
   })
+})
 </script>
 
 <style lang="scss" scoped>

@@ -79,131 +79,131 @@
 </template>
 
 <script setup lang="ts">
-  import { open } from '@tauri-apps/plugin-dialog'
-  import type { FormInst, FormRules } from 'naive-ui'
-  import { feedbackApi } from '@/api'
-  import {
-    closeCurrentWindow,
-    minimizeCurrentWindow,
-    restoreOrMaximizeCurrentWindow,
-    ShowCurrentWindow
-  } from '@/utils/desktop/window'
-  import { useI18n } from 'vue-i18n'
+import { open } from '@tauri-apps/plugin-dialog'
+import type { FormInst, FormRules } from 'naive-ui'
+import { feedbackApi } from '@/api'
+import {
+  closeCurrentWindow,
+  minimizeCurrentWindow,
+  restoreOrMaximizeCurrentWindow,
+  ShowCurrentWindow
+} from '@/utils/desktop/window'
+import { useI18n } from 'vue-i18n'
 
-  const { t } = useI18n()
+const { t } = useI18n()
 
-  const isMaximized = ref(false)
-  const formRef = ref<FormInst | null>(null)
-  const maxLength = 500
-  const maxImages = 5
-  const submitting = ref(false)
-  const uploadingImage = ref(false)
+const isMaximized = ref(false)
+const formRef = ref<FormInst | null>(null)
+const maxLength = 500
+const maxImages = 5
+const submitting = ref(false)
+const uploadingImage = ref(false)
 
-  const form = reactive({
-    title: '',
-    description: ''
-  })
+const form = reactive({
+  title: '',
+  description: ''
+})
 
-  const imageList = ref<string[]>([])
+const imageList = ref<string[]>([])
 
-  const rules = computed<FormRules>(() => ({
-    title: [
-      {
-        required: true,
-        message: t('feedback.validation.titleRequired'),
-        trigger: ['input', 'blur']
-      }
-    ],
-    description: [
-      {
-        required: true,
-        message: t('feedback.validation.descriptionRequired'),
-        trigger: ['input', 'blur']
-      }
-    ]
-  }))
+const rules = computed<FormRules>(() => ({
+  title: [
+    {
+      required: true,
+      message: t('feedback.validation.titleRequired'),
+      trigger: ['input', 'blur']
+    }
+  ],
+  description: [
+    {
+      required: true,
+      message: t('feedback.validation.descriptionRequired'),
+      trigger: ['input', 'blur']
+    }
+  ]
+}))
 
-  const canSubmit = computed(() => {
-    return (
-      form.title.trim().length > 0 && form.description.trim().length > 0 && !submitting.value && !uploadingImage.value
-    )
-  })
+const canSubmit = computed(() => {
+  return (
+    form.title.trim().length > 0 && form.description.trim().length > 0 && !submitting.value && !uploadingImage.value
+  )
+})
 
-  const uploadImagesSequentially = (paths: string[], index = 0) => {
-    if (index >= paths.length) {
-      uploadingImage.value = false
+const uploadImagesSequentially = (paths: string[], index = 0) => {
+  if (index >= paths.length) {
+    uploadingImage.value = false
+    return
+  }
+
+  feedbackApi.uploadImage(paths[index]).then((res) => {
+    if (res.code === 0 && res.data) {
+      imageList.value.push(res.data)
+      uploadImagesSequentially(paths, index + 1)
       return
     }
 
-    feedbackApi.uploadImage(paths[index]).then((res) => {
-      if (res.code === 0 && res.data) {
-        imageList.value.push(res.data)
-        uploadImagesSequentially(paths, index + 1)
-        return
-      }
-
-      uploadingImage.value = false
-      window.$message.error(res.msg || t('feedback.uploadFailed'))
-    })
-  }
-
-  const pickAndUploadImage = () => {
-    const remaining = maxImages - imageList.value.length
-    if (remaining <= 0 || uploadingImage.value) return
-
-    open({
-      multiple: true,
-      title: t('feedback.uploadPhoto'),
-      filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp'] }]
-    }).then((selected) => {
-      if (!selected) return
-
-      const paths = (Array.isArray(selected) ? selected : [selected]).slice(0, remaining)
-      uploadingImage.value = true
-      uploadImagesSequentially(paths)
-    })
-  }
-
-  const removeImage = (index: number) => {
-    imageList.value.splice(index, 1)
-  }
-
-  const resetForm = () => {
-    form.title = ''
-    form.description = ''
-    imageList.value = []
-  }
-
-  const onSubmit = () => {
-    formRef.value
-      ?.validate()
-      .then(() => {
-        submitting.value = true
-        feedbackApi
-          .create({
-            title: form.title.trim(),
-            description: form.description.trim(),
-            images: imageList.value
-          })
-          .then((res) => {
-            submitting.value = false
-            if (res.code === 0) {
-              window.$message.success(t('feedback.submitSuccess'))
-              resetForm()
-              closeCurrentWindow()
-              return
-            }
-            window.$message.error(res.msg || t('feedback.submitFailed'))
-          })
-      })
-      .catch(() => {})
-  }
-
-  onMounted(() => {
-    nextTick(() => {
-      ShowCurrentWindow()
-    })
+    uploadingImage.value = false
+    window.$message.error(res.msg || t('feedback.uploadFailed'))
   })
+}
+
+const pickAndUploadImage = () => {
+  const remaining = maxImages - imageList.value.length
+  if (remaining <= 0 || uploadingImage.value) return
+
+  open({
+    multiple: true,
+    title: t('feedback.uploadPhoto'),
+    filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp'] }]
+  }).then((selected) => {
+    if (!selected) return
+
+    const paths = (Array.isArray(selected) ? selected : [selected]).slice(0, remaining)
+    uploadingImage.value = true
+    uploadImagesSequentially(paths)
+  })
+}
+
+const removeImage = (index: number) => {
+  imageList.value.splice(index, 1)
+}
+
+const resetForm = () => {
+  form.title = ''
+  form.description = ''
+  imageList.value = []
+}
+
+const onSubmit = () => {
+  formRef.value
+    ?.validate()
+    .then(() => {
+      submitting.value = true
+      feedbackApi
+        .create({
+          title: form.title.trim(),
+          description: form.description.trim(),
+          images: imageList.value
+        })
+        .then((res) => {
+          submitting.value = false
+          if (res.code === 0) {
+            window.$message.success(t('feedback.submitSuccess'))
+            resetForm()
+            closeCurrentWindow()
+            return
+          }
+          window.$message.error(res.msg || t('feedback.submitFailed'))
+        })
+    })
+    .catch(() => {})
+}
+
+onMounted(() => {
+  nextTick(() => {
+    ShowCurrentWindow()
+  })
+})
 </script>
 
 <style scoped lang="scss">

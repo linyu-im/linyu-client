@@ -81,157 +81,157 @@
 </template>
 
 <script setup lang="ts">
-  import { useI18n } from 'vue-i18n'
-  import ScreenshotAnnotationLayer from './ScreenshotAnnotationLayer.vue'
-  import ScreenshotSelectionBar from './ScreenshotSelectionBar.vue'
-  import ScreenshotTextInput from './ScreenshotTextInput.vue'
-  import ScreenshotToolbar from './ScreenshotToolbar.vue'
-  import { SCREENSHOT_DEFAULT_STROKE_STYLE, SCREENSHOT_DRAW_TOOLS } from '@/constants/screenshot'
-  import { useScreenshotAnnotations } from '@/composables/useScreenshotAnnotations'
-  import { useScreenshotSelection } from '@/composables/useScreenshotSelection'
-  import { exportScreenshotToClipboard } from '@/utils/screenshot/screenshotExport'
-  import type { AnnotationDrawTool, ResizeHandle, ScreenshotTool } from '@/types/screenshot'
+import { useI18n } from 'vue-i18n'
+import ScreenshotAnnotationLayer from './ScreenshotAnnotationLayer.vue'
+import ScreenshotSelectionBar from './ScreenshotSelectionBar.vue'
+import ScreenshotTextInput from './ScreenshotTextInput.vue'
+import ScreenshotToolbar from './ScreenshotToolbar.vue'
+import { SCREENSHOT_DEFAULT_STROKE_STYLE, SCREENSHOT_DRAW_TOOLS } from '@/constants/screenshot'
+import { useScreenshotAnnotations } from '@/composables/useScreenshotAnnotations'
+import { useScreenshotSelection } from '@/composables/useScreenshotSelection'
+import { exportScreenshotToClipboard } from '@/utils/screenshot/screenshotExport'
+import type { AnnotationDrawTool, ResizeHandle, ScreenshotTool } from '@/types/screenshot'
 
-  const emit = defineEmits<{
-    close: []
-  }>()
+const emit = defineEmits<{
+  close: []
+}>()
 
-  const { t } = useI18n()
+const { t } = useI18n()
 
-  const containerRef = ref<HTMLElement | null>(null)
-  const previewRef = ref<HTMLElement | null>(null)
-  const {
-    selection,
-    hasSelection,
-    showSelection,
-    showEditorChrome,
-    selectionStyle,
-    onOverlayPointerDown,
-    onSelectionPointerDown
-  } = useScreenshotSelection(containerRef)
-  const strokeWidth = ref(SCREENSHOT_DEFAULT_STROKE_STYLE.strokeWidth)
-  const strokeColor = ref(SCREENSHOT_DEFAULT_STROKE_STYLE.stroke)
-  const strokeStyle = computed(() => ({
-    stroke: strokeColor.value,
-    strokeWidth: strokeWidth.value
-  }))
-  const {
-    annotations,
-    draftRect,
-    draftLine,
-    draftPath,
-    draftPathMode,
-    textDraft,
-    draftStyle,
-    canUndo,
-    canRedo,
-    undo,
-    redo,
-    onDrawMouseDown,
-    textDraftKey,
-    onTextPlace,
-    submitTextDraft,
-    cancelTextDraft
-  } = useScreenshotAnnotations(previewRef, strokeStyle)
+const containerRef = ref<HTMLElement | null>(null)
+const previewRef = ref<HTMLElement | null>(null)
+const {
+  selection,
+  hasSelection,
+  showSelection,
+  showEditorChrome,
+  selectionStyle,
+  onOverlayPointerDown,
+  onSelectionPointerDown
+} = useScreenshotSelection(containerRef)
+const strokeWidth = ref(SCREENSHOT_DEFAULT_STROKE_STYLE.strokeWidth)
+const strokeColor = ref(SCREENSHOT_DEFAULT_STROKE_STYLE.stroke)
+const strokeStyle = computed(() => ({
+  stroke: strokeColor.value,
+  strokeWidth: strokeWidth.value
+}))
+const {
+  annotations,
+  draftRect,
+  draftLine,
+  draftPath,
+  draftPathMode,
+  textDraft,
+  draftStyle,
+  canUndo,
+  canRedo,
+  undo,
+  redo,
+  onDrawMouseDown,
+  textDraftKey,
+  onTextPlace,
+  submitTextDraft,
+  cancelTextDraft
+} = useScreenshotAnnotations(previewRef, strokeStyle)
 
-  const activeTool = ref<ScreenshotTool>('move')
-  const isDrawTool = computed(() => SCREENSHOT_DRAW_TOOLS.includes(activeTool.value as AnnotationDrawTool))
+const activeTool = ref<ScreenshotTool>('move')
+const isDrawTool = computed(() => SCREENSHOT_DRAW_TOOLS.includes(activeTool.value as AnnotationDrawTool))
 
-  watch(activeTool, (tool, prev) => {
-    if (prev === 'text' && tool !== 'text' && textDraft.value) {
-      cancelTextDraft()
-    }
-  })
-  const cornerRadius = ref(0)
-  const isExporting = ref(false)
+watch(activeTool, (tool, prev) => {
+  if (prev === 'text' && tool !== 'text' && textDraft.value) {
+    cancelTextDraft()
+  }
+})
+const cornerRadius = ref(0)
+const isExporting = ref(false)
 
-  const resizeHandles: ResizeHandle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']
+const resizeHandles: ResizeHandle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']
 
-  const selectionBoxStyle = computed(() => selectionStyle.value)
+const selectionBoxStyle = computed(() => selectionStyle.value)
 
-  const previewStyle = computed(() => ({
-    borderRadius: `${cornerRadius.value}px`
-  }))
+const previewStyle = computed(() => ({
+  borderRadius: `${cornerRadius.value}px`
+}))
 
-  const selectionBarStyle = computed(() => {
-    if (!selection.value) return {}
-    return {
-      left: `${selection.value.x}px`,
-      top: `${Math.max(8, selection.value.y - 44)}px`
-    }
-  })
+const selectionBarStyle = computed(() => {
+  if (!selection.value) return {}
+  return {
+    left: `${selection.value.x}px`,
+    top: `${Math.max(8, selection.value.y - 44)}px`
+  }
+})
 
-  const toolbarStyle = computed(() => {
-    if (!selection.value) return {}
-    const centerX = selection.value.x + selection.value.width / 2
-    return {
-      left: `${centerX}px`,
-      top: `${selection.value.y + selection.value.height + 10}px`,
-      transform: 'translateX(-50%)'
-    }
-  })
+const toolbarStyle = computed(() => {
+  if (!selection.value) return {}
+  const centerX = selection.value.x + selection.value.width / 2
+  return {
+    left: `${centerX}px`,
+    top: `${selection.value.y + selection.value.height + 10}px`,
+    transform: 'translateX(-50%)'
+  }
+})
 
-  const onPreviewPointerDown = (event: PointerEvent) => {
-    if (activeTool.value === 'move') {
-      onSelectionPointerDown(event, 'move')
-      return
-    }
-    if (activeTool.value === 'text') {
-      return
-    }
-    if (isDrawTool.value) {
-      onDrawMouseDown(event, activeTool.value as AnnotationDrawTool)
-    }
+const onPreviewPointerDown = (event: PointerEvent) => {
+  if (activeTool.value === 'move') {
+    onSelectionPointerDown(event, 'move')
+    return
+  }
+  if (activeTool.value === 'text') {
+    return
+  }
+  if (isDrawTool.value) {
+    onDrawMouseDown(event, activeTool.value as AnnotationDrawTool)
+  }
+}
+
+const onPreviewClick = (event: MouseEvent) => {
+  if (activeTool.value !== 'text') return
+  onTextPlace(event)
+}
+
+const onHandlePointerDown = (event: PointerEvent, handle: ResizeHandle) => {
+  onSelectionPointerDown(event, 'resize', handle)
+}
+
+const onUndo = () => {
+  undo()
+}
+
+const onRedo = () => {
+  redo()
+}
+
+const onDownload = () => {
+  window.$message.info(t('screenshot.todo'))
+}
+
+const onCancel = () => {
+  emit('close')
+}
+
+const onConfirm = async () => {
+  if (isExporting.value || !selection.value || !previewRef.value) return
+
+  if (textDraft.value) {
+    cancelTextDraft()
   }
 
-  const onPreviewClick = (event: MouseEvent) => {
-    if (activeTool.value !== 'text') return
-    onTextPlace(event)
-  }
-
-  const onHandlePointerDown = (event: PointerEvent, handle: ResizeHandle) => {
-    onSelectionPointerDown(event, 'resize', handle)
-  }
-
-  const onUndo = () => {
-    undo()
-  }
-
-  const onRedo = () => {
-    redo()
-  }
-
-  const onDownload = () => {
-    window.$message.info(t('screenshot.todo'))
-  }
-
-  const onCancel = () => {
+  isExporting.value = true
+  try {
+    await exportScreenshotToClipboard({
+      selection: selection.value,
+      previewElement: previewRef.value,
+      cornerRadius: cornerRadius.value
+    })
+    window.$message.success(t('screenshot.copied'))
     emit('close')
+  } catch (error) {
+    console.error('screenshot export failed', error)
+    window.$message.error(t('screenshot.copyFailed'))
+  } finally {
+    isExporting.value = false
   }
-
-  const onConfirm = async () => {
-    if (isExporting.value || !selection.value || !previewRef.value) return
-
-    if (textDraft.value) {
-      cancelTextDraft()
-    }
-
-    isExporting.value = true
-    try {
-      await exportScreenshotToClipboard({
-        selection: selection.value,
-        previewElement: previewRef.value,
-        cornerRadius: cornerRadius.value
-      })
-      window.$message.success(t('screenshot.copied'))
-      emit('close')
-    } catch (error) {
-      console.error('screenshot export failed', error)
-      window.$message.error(t('screenshot.copyFailed'))
-    } finally {
-      isExporting.value = false
-    }
-  }
+}
 </script>
 
 <style lang="scss" scoped>

@@ -91,357 +91,357 @@
 </template>
 
 <script setup lang="ts">
-  import UpdateModal from '@/components/Modal/UpdateModal.vue'
-  import SessionLockOverlay from '@/components/SessionLockOverlay.vue'
-  import { dismissTopEscapeOverlay } from '@/composables/useEscapeOverlayStack'
-  import { userApi } from '@/api'
-  import { HOME_PAGE_NAMES, prefetchHomePages } from '@/router/home'
-  import { useAppSettingsStore } from '@/stores/app/appSettings'
-  import { useAppUpdateStore } from '@/stores/app/appUpdate'
-  import { useHomeNavBadgeStore } from '@/stores/app/homeNavBadge'
-  import { useSessionLockStore } from '@/stores/app/sessionLock'
-  import { useShortcutConflictStore } from '@/stores/app/shortcutConflict'
-  import { HOME_TAB_NAVIGATE_EVENT } from '@/constants/event'
-  import { LOGIN_WINDOW_LABEL } from '@/constants/window'
-  import { useHomeTabStore, type HomeTabId, type HomeTabNavigatePayload } from '@/stores/app/homeTab'
-  import { useChatStore } from '@/stores/chat/chat'
-  import { useSpaceDownloadStore } from '@/stores/cloudDrive/spaceDownload'
-  import { useSpaceUploadStore } from '@/stores/cloudDrive/spaceUpload'
-  import { useUserStore } from '@/stores/user/user'
-  import { initOsFileDropListener } from '@/utils/file/nativeFileDrop'
-  import { connectWebSocket, disconnectWebSocket } from '@/utils/network/websocket'
-  import {
-    createChangePwdWindow,
-    createEmotionWinodw,
-    createFeedbackWinodw,
-    createPluginRuntimeWindow,
-    createSetWinodw,
-    exitApp,
-    hideCurrentWindow,
-    hideWebviewWindow,
-    minimizeCurrentWindow,
-    restoreOrMaximizeCurrentWindow,
-    ShowCurrentWindow
-  } from '@/utils/desktop/window'
-  import { disposeGlobalShortcuts, initGlobalShortcuts } from '@/utils/desktop/shortcuts'
-  import { openSearchChatRecord } from '@/utils/message/searchChatRecord'
-  import { ensureNotificationActionListener, stopNotificationActionListener } from '@/utils/desktop/notification'
-  import { listen } from '@tauri-apps/api/event'
-  import { WebviewWindow } from '@tauri-apps/api/webviewWindow'
-  import { useI18n } from 'vue-i18n'
-  import { useRoute, useRouter } from 'vue-router'
-  import { storeToRefs } from 'pinia'
+import UpdateModal from '@/components/Modal/UpdateModal.vue'
+import SessionLockOverlay from '@/components/SessionLockOverlay.vue'
+import { dismissTopEscapeOverlay } from '@/composables/useEscapeOverlayStack'
+import { userApi } from '@/api'
+import { HOME_PAGE_NAMES, prefetchHomePages } from '@/router/home'
+import { useAppSettingsStore } from '@/stores/app/appSettings'
+import { useAppUpdateStore } from '@/stores/app/appUpdate'
+import { useHomeNavBadgeStore } from '@/stores/app/homeNavBadge'
+import { useSessionLockStore } from '@/stores/app/sessionLock'
+import { useShortcutConflictStore } from '@/stores/app/shortcutConflict'
+import { HOME_TAB_NAVIGATE_EVENT } from '@/constants/event'
+import { LOGIN_WINDOW_LABEL } from '@/constants/window'
+import { useHomeTabStore, type HomeTabId, type HomeTabNavigatePayload } from '@/stores/app/homeTab'
+import { useChatStore } from '@/stores/chat/chat'
+import { useSpaceDownloadStore } from '@/stores/cloudDrive/spaceDownload'
+import { useSpaceUploadStore } from '@/stores/cloudDrive/spaceUpload'
+import { useUserStore } from '@/stores/user/user'
+import { initOsFileDropListener } from '@/utils/file/nativeFileDrop'
+import { connectWebSocket, disconnectWebSocket } from '@/utils/network/websocket'
+import {
+  createChangePwdWindow,
+  createEmotionWinodw,
+  createFeedbackWinodw,
+  createPluginRuntimeWindow,
+  createSetWinodw,
+  exitApp,
+  hideCurrentWindow,
+  hideWebviewWindow,
+  minimizeCurrentWindow,
+  restoreOrMaximizeCurrentWindow,
+  ShowCurrentWindow
+} from '@/utils/desktop/window'
+import { disposeGlobalShortcuts, initGlobalShortcuts } from '@/utils/desktop/shortcuts'
+import { openSearchChatRecord } from '@/utils/message/searchChatRecord'
+import { ensureNotificationActionListener, stopNotificationActionListener } from '@/utils/desktop/notification'
+import { listen } from '@tauri-apps/api/event'
+import { WebviewWindow } from '@tauri-apps/api/webviewWindow'
+import { useI18n } from 'vue-i18n'
+import { useRoute, useRouter } from 'vue-router'
+import { storeToRefs } from 'pinia'
 
-  const userStore = useUserStore()
-  const appSettings = useAppSettingsStore()
-  const sessionLock = useSessionLockStore()
-  const homeTabStore = useHomeTabStore()
-  const homeNavBadgeStore = useHomeNavBadgeStore()
-  const shortcutConflictStore = useShortcutConflictStore()
-  const appUpdateStore = useAppUpdateStore()
-  const chatStore = useChatStore()
-  const spaceUploadStore = useSpaceUploadStore()
-  const spaceDownloadStore = useSpaceDownloadStore()
-  const { needUpdate, needForce } = storeToRefs(appUpdateStore)
+const userStore = useUserStore()
+const appSettings = useAppSettingsStore()
+const sessionLock = useSessionLockStore()
+const homeTabStore = useHomeTabStore()
+const homeNavBadgeStore = useHomeNavBadgeStore()
+const shortcutConflictStore = useShortcutConflictStore()
+const appUpdateStore = useAppUpdateStore()
+const chatStore = useChatStore()
+const spaceUploadStore = useSpaceUploadStore()
+const spaceDownloadStore = useSpaceDownloadStore()
+const { needUpdate, needForce } = storeToRefs(appUpdateStore)
 
-  initOsFileDropListener().catch(() => undefined)
+initOsFileDropListener().catch(() => undefined)
 
-  const isMaximize = ref(false)
-  const showUpdateModal = ref(false)
-  let unlistenCloseRequested: (() => void) | undefined
-  let unlistenHomeTabNavigate: (() => void) | undefined
+const isMaximize = ref(false)
+const showUpdateModal = ref(false)
+let unlistenCloseRequested: (() => void) | undefined
+let unlistenHomeTabNavigate: (() => void) | undefined
 
-  const onCloseMainWindow = () => {
-    if (appSettings.general.closeMainPanelAction === 'exit') {
-      exitApp()
-    } else {
-      hideCurrentWindow()
-    }
+const onCloseMainWindow = () => {
+  if (appSettings.general.closeMainPanelAction === 'exit') {
+    exitApp()
+  } else {
+    hideCurrentWindow()
+  }
+}
+
+const onKeyDown = (event: KeyboardEvent) => {
+  if (event.key !== 'Escape') return
+
+  if (dismissTopEscapeOverlay()) {
+    event.preventDefault()
+    event.stopPropagation()
+    return
   }
 
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key !== 'Escape') return
+  onCloseMainWindow()
+}
 
-    if (dismissTopEscapeOverlay()) {
-      event.preventDefault()
-      event.stopPropagation()
-      return
-    }
+const { t } = useI18n()
+const route = useRoute()
+const router = useRouter()
 
-    onCloseMainWindow()
+const menuOptions = computed(() => [
+  {
+    id: 'message' as HomeTabId,
+    label: t('home.options.message'),
+    icon: '#message',
+    activeIcon: '#message-active',
+    path: '/home/message'
+  },
+  {
+    id: 'contacts' as HomeTabId,
+    label: t('home.options.contacts'),
+    icon: '#user',
+    activeIcon: '#user-active',
+    path: '/home/contacts'
+  },
+  {
+    id: 'moment' as HomeTabId,
+    label: t('home.options.moment'),
+    icon: '#moment',
+    activeIcon: '#moment-active',
+    path: '/home/moment'
+  },
+  {
+    id: 'ai' as HomeTabId,
+    label: t('home.options.ai'),
+    icon: '#ai',
+    activeIcon: '#ai-active',
+    path: '/home/ai'
+  },
+  {
+    id: 'drive' as HomeTabId,
+    label: t('home.options.drive'),
+    icon: '#drive',
+    activeIcon: '#drive-active',
+    path: '/home/drive'
+  },
+  {
+    id: 'application' as HomeTabId,
+    label: t('home.options.application'),
+    icon: '#application',
+    activeIcon: '#application-active',
+    path: '/home/application'
   }
+])
 
-  const { t } = useI18n()
-  const route = useRoute()
-  const router = useRouter()
-
-  const menuOptions = computed(() => [
-    {
-      id: 'message' as HomeTabId,
-      label: t('home.options.message'),
-      icon: '#message',
-      activeIcon: '#message-active',
-      path: '/home/message'
-    },
-    {
-      id: 'contacts' as HomeTabId,
-      label: t('home.options.contacts'),
-      icon: '#user',
-      activeIcon: '#user-active',
-      path: '/home/contacts'
-    },
-    {
-      id: 'moment' as HomeTabId,
-      label: t('home.options.moment'),
-      icon: '#moment',
-      activeIcon: '#moment-active',
-      path: '/home/moment'
-    },
-    {
-      id: 'ai' as HomeTabId,
-      label: t('home.options.ai'),
-      icon: '#ai',
-      activeIcon: '#ai-active',
-      path: '/home/ai'
-    },
-    {
-      id: 'drive' as HomeTabId,
-      label: t('home.options.drive'),
-      icon: '#drive',
-      activeIcon: '#drive-active',
-      path: '/home/drive'
-    },
-    {
-      id: 'application' as HomeTabId,
-      label: t('home.options.application'),
-      icon: '#application',
-      activeIcon: '#application-active',
-      path: '/home/application'
-    }
-  ])
-
-  const moreOptions = computed(() => [
-    {
-      label: () =>
-        h(
-          'span',
-          {
-            style: {
-              position: 'relative',
-              display: 'inline-block',
-              alignSelf: 'center',
-              lineHeight: '1.2',
-              paddingRight: homeNavBadgeStore.updatePending ? '10px' : '0'
-            }
-          },
-          [
-            t('home.options.more.update'),
-            homeNavBadgeStore.updatePending
-              ? h('span', {
-                  style: {
-                    position: 'absolute',
-                    top: '0',
-                    right: '0',
-                    width: '6px',
-                    height: '6px',
-                    borderRadius: '50%',
-                    background: 'var(--red)',
-                    transform: 'translate(50%, -35%)'
-                  }
-                })
-              : null
-          ]
-        ),
-      key: 'update'
-    },
-    {
-      label: () => t('home.options.more.searchChatRecord'),
-      key: 'searchChatRecord'
-    },
-    {
-      label: () => t('home.options.more.lock'),
-      key: 'lock'
-    },
-    {
-      label: () => t('home.options.more.changePwd'),
-      key: 'changePwd'
-    },
-    {
-      label: () => t('home.options.more.feedback'),
-      key: 'feedback'
-    },
-    {
-      label: () =>
-        h(
-          'span',
-          {
-            style: {
-              position: 'relative',
-              display: 'inline-block',
-              alignSelf: 'center',
-              lineHeight: '1.2',
-              paddingRight: shortcutConflictStore.keys.length > 0 ? '10px' : '0'
-            }
-          },
-          [
-            t('home.options.more.setting'),
-            shortcutConflictStore.keys.length > 0
-              ? h('span', {
-                  style: {
-                    position: 'absolute',
-                    top: '0',
-                    right: '0',
-                    width: '6px',
-                    height: '6px',
-                    borderRadius: '50%',
-                    background: 'var(--red)',
-                    transform: 'translate(50%, -35%)'
-                  }
-                })
-              : null
-          ]
-        ),
-      key: 'setting'
-    },
-    {
-      label: () => t('home.options.more.exit'),
-      key: 'exit'
-    }
-  ])
-
-  const syncMenuFromRoute = () => {
-    homeTabStore.syncActiveTabFromPath(route.path)
-  }
-
-  const onMoreMenuSelect = (key: string) => {
-    if (key === 'setting') {
-      createSetWinodw()
-    } else if (key === 'update') {
-      appUpdateStore
-        .check()
-        .then((info) => {
-          if (info.needUpdate || info.needForce) {
-            showUpdateModal.value = true
-          } else {
-            window.$message?.success(t('update.latest'))
+const moreOptions = computed(() => [
+  {
+    label: () =>
+      h(
+        'span',
+        {
+          style: {
+            position: 'relative',
+            display: 'inline-block',
+            alignSelf: 'center',
+            lineHeight: '1.2',
+            paddingRight: homeNavBadgeStore.updatePending ? '10px' : '0'
           }
-        })
-        .catch(() => {
-          window.$message?.error(t('update.checkFailed'))
-        })
-    } else if (key === 'lock') {
-      sessionLock.lock()
-    } else if (key === 'changePwd') {
-      void createChangePwdWindow('change')
-    } else if (key === 'feedback') {
-      createFeedbackWinodw()
-    } else if (key === 'searchChatRecord') {
-      openSearchChatRecord()
-    } else if (key === 'exit') {
-      exitApp()
-    }
+        },
+        [
+          t('home.options.more.update'),
+          homeNavBadgeStore.updatePending
+            ? h('span', {
+                style: {
+                  position: 'absolute',
+                  top: '0',
+                  right: '0',
+                  width: '6px',
+                  height: '6px',
+                  borderRadius: '50%',
+                  background: 'var(--red)',
+                  transform: 'translate(50%, -35%)'
+                }
+              })
+            : null
+        ]
+      ),
+    key: 'update'
+  },
+  {
+    label: () => t('home.options.more.searchChatRecord'),
+    key: 'searchChatRecord'
+  },
+  {
+    label: () => t('home.options.more.lock'),
+    key: 'lock'
+  },
+  {
+    label: () => t('home.options.more.changePwd'),
+    key: 'changePwd'
+  },
+  {
+    label: () => t('home.options.more.feedback'),
+    key: 'feedback'
+  },
+  {
+    label: () =>
+      h(
+        'span',
+        {
+          style: {
+            position: 'relative',
+            display: 'inline-block',
+            alignSelf: 'center',
+            lineHeight: '1.2',
+            paddingRight: shortcutConflictStore.keys.length > 0 ? '10px' : '0'
+          }
+        },
+        [
+          t('home.options.more.setting'),
+          shortcutConflictStore.keys.length > 0
+            ? h('span', {
+                style: {
+                  position: 'absolute',
+                  top: '0',
+                  right: '0',
+                  width: '6px',
+                  height: '6px',
+                  borderRadius: '50%',
+                  background: 'var(--red)',
+                  transform: 'translate(50%, -35%)'
+                }
+              })
+            : null
+        ]
+      ),
+    key: 'setting'
+  },
+  {
+    label: () => t('home.options.more.exit'),
+    key: 'exit'
   }
+])
 
-  const onClickMenu = (item: { id: HomeTabId; path: string }) => {
-    if (homeTabStore.activeTabId === item.id && route.path === item.path) {
-      return
-    }
-    homeTabStore.navigateTo(item.id)
-  }
+const syncMenuFromRoute = () => {
+  homeTabStore.syncActiveTabFromPath(route.path)
+}
 
-  watch(() => route.path, syncMenuFromRoute, { immediate: true })
-
-  watch(
-    () => homeTabStore.activeTabId,
-    (tabId) => {
-      const targetPath = menuOptions.value.find((item) => item.id === tabId)?.path
-      if (targetPath && route.path !== targetPath) {
-        void router.push(targetPath)
-      }
-    }
-  )
-
-  watch(
-    () => chatStore.chatList.map((item) => item.unreadNum),
-    () => {
-      homeNavBadgeStore.syncMessageFromChatList(chatStore.chatList)
-    },
-    { immediate: true }
-  )
-
-  watch(
-    [() => spaceUploadStore.tasks, () => spaceDownloadStore.tasks],
-    () => {
-      homeNavBadgeStore.syncDriveFromTasks(spaceUploadStore.tasks, spaceDownloadStore.tasks)
-    },
-    { deep: true, immediate: true }
-  )
-
-  watch(
-    [needUpdate, needForce],
-    ([update, force]) => {
-      homeNavBadgeStore.syncMoreFromUpdate(update, force)
-    },
-    { immediate: true }
-  )
-
-  const onCurrentUserInfo = () => {
-    userApi.currentUserInfo().then((res) => {
-      if (res.code === 0 && res.data) {
-        userStore.setUserInfo(res.data)
-      } else {
-        window.$message.error(res.msg)
-      }
-    })
-  }
-
-  onMounted(() => {
-    void connectWebSocket().catch((err) => console.error('[WebSocket] connect failed:', err))
-    void createPluginRuntimeWindow()
-    void ensureNotificationActionListener()
-    onCurrentUserInfo()
-    void homeNavBadgeStore.refreshContactsBadges()
-    prefetchHomePages(route.name as string)
-    window.addEventListener('keydown', onKeyDown)
-    initGlobalShortcuts()
-    void appUpdateStore
-      .check({ silent: true })
+const onMoreMenuSelect = (key: string) => {
+  if (key === 'setting') {
+    createSetWinodw()
+  } else if (key === 'update') {
+    appUpdateStore
+      .check()
       .then((info) => {
         if (info.needUpdate || info.needForce) {
           showUpdateModal.value = true
+        } else {
+          window.$message?.success(t('update.latest'))
         }
       })
-      .catch(() => undefined)
-    void listen<HomeTabNavigatePayload>(HOME_TAB_NAVIGATE_EVENT, (event) => {
-      const { tabId, payload } = event.payload
-      if (!tabId) return
-      void homeTabStore.navigateTo(tabId, payload)
-    }).then((unlisten) => {
-      unlistenHomeTabNavigate = unlisten
-    })
-    void WebviewWindow.getCurrent()
-      .onCloseRequested((event) => {
-        event.preventDefault()
-        onCloseMainWindow()
+      .catch(() => {
+        window.$message?.error(t('update.checkFailed'))
       })
-      .then((unlisten) => {
-        unlistenCloseRequested = unlisten
-      })
-    nextTick(() => {
-      ShowCurrentWindow()
-      // 隐藏而非销毁，保留登录历史等登录窗内状态；回登录时可直接复用
-      void hideWebviewWindow(LOGIN_WINDOW_LABEL)
-    })
-  })
+  } else if (key === 'lock') {
+    sessionLock.lock()
+  } else if (key === 'changePwd') {
+    void createChangePwdWindow('change')
+  } else if (key === 'feedback') {
+    createFeedbackWinodw()
+  } else if (key === 'searchChatRecord') {
+    openSearchChatRecord()
+  } else if (key === 'exit') {
+    exitApp()
+  }
+}
 
-  onUnmounted(() => {
-    unlistenCloseRequested?.()
-    unlistenHomeTabNavigate?.()
-    void stopNotificationActionListener()
-    window.removeEventListener('keydown', onKeyDown)
-    disposeGlobalShortcuts()
-    void disconnectWebSocket().catch((err) => console.error('[WebSocket] disconnect failed:', err))
+const onClickMenu = (item: { id: HomeTabId; path: string }) => {
+  if (homeTabStore.activeTabId === item.id && route.path === item.path) {
+    return
+  }
+  homeTabStore.navigateTo(item.id)
+}
+
+watch(() => route.path, syncMenuFromRoute, { immediate: true })
+
+watch(
+  () => homeTabStore.activeTabId,
+  (tabId) => {
+    const targetPath = menuOptions.value.find((item) => item.id === tabId)?.path
+    if (targetPath && route.path !== targetPath) {
+      void router.push(targetPath)
+    }
+  }
+)
+
+watch(
+  () => chatStore.chatList.map((item) => item.unreadNum),
+  () => {
+    homeNavBadgeStore.syncMessageFromChatList(chatStore.chatList)
+  },
+  { immediate: true }
+)
+
+watch(
+  [() => spaceUploadStore.tasks, () => spaceDownloadStore.tasks],
+  () => {
+    homeNavBadgeStore.syncDriveFromTasks(spaceUploadStore.tasks, spaceDownloadStore.tasks)
+  },
+  { deep: true, immediate: true }
+)
+
+watch(
+  [needUpdate, needForce],
+  ([update, force]) => {
+    homeNavBadgeStore.syncMoreFromUpdate(update, force)
+  },
+  { immediate: true }
+)
+
+const onCurrentUserInfo = () => {
+  userApi.currentUserInfo().then((res) => {
+    if (res.code === 0 && res.data) {
+      userStore.setUserInfo(res.data)
+    } else {
+      window.$message.error(res.msg)
+    }
   })
+}
+
+onMounted(() => {
+  void connectWebSocket().catch((err) => console.error('[WebSocket] connect failed:', err))
+  void createPluginRuntimeWindow()
+  void ensureNotificationActionListener()
+  onCurrentUserInfo()
+  void homeNavBadgeStore.refreshContactsBadges()
+  prefetchHomePages(route.name as string)
+  window.addEventListener('keydown', onKeyDown)
+  initGlobalShortcuts()
+  void appUpdateStore
+    .check({ silent: true })
+    .then((info) => {
+      if (info.needUpdate || info.needForce) {
+        showUpdateModal.value = true
+      }
+    })
+    .catch(() => undefined)
+  void listen<HomeTabNavigatePayload>(HOME_TAB_NAVIGATE_EVENT, (event) => {
+    const { tabId, payload } = event.payload
+    if (!tabId) return
+    void homeTabStore.navigateTo(tabId, payload)
+  }).then((unlisten) => {
+    unlistenHomeTabNavigate = unlisten
+  })
+  void WebviewWindow.getCurrent()
+    .onCloseRequested((event) => {
+      event.preventDefault()
+      onCloseMainWindow()
+    })
+    .then((unlisten) => {
+      unlistenCloseRequested = unlisten
+    })
+  nextTick(() => {
+    ShowCurrentWindow()
+    // 隐藏而非销毁，保留登录历史等登录窗内状态；回登录时可直接复用
+    void hideWebviewWindow(LOGIN_WINDOW_LABEL)
+  })
+})
+
+onUnmounted(() => {
+  unlistenCloseRequested?.()
+  unlistenHomeTabNavigate?.()
+  void stopNotificationActionListener()
+  window.removeEventListener('keydown', onKeyDown)
+  disposeGlobalShortcuts()
+  void disconnectWebSocket().catch((err) => console.error('[WebSocket] disconnect failed:', err))
+})
 </script>
 
 <style scoped lang="scss">

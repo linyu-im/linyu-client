@@ -76,70 +76,70 @@
 </template>
 
 <script setup lang="ts">
-  import { parseWorkError } from '@/services/workError'
-  import { useWorkAssistantStore } from '@/stores/app/workAssistant'
-  import type { WorkStatus } from '@/types/cmd/work'
-  import { useI18n } from 'vue-i18n'
+import { parseWorkError } from '@/services/workError'
+import { useWorkAssistantStore } from '@/stores/app/workAssistant'
+import type { WorkStatus } from '@/types/cmd/work'
+import { useI18n } from 'vue-i18n'
 
-  const props = defineProps<{ status: WorkStatus | null }>()
-  const emit = defineEmits<{ 'open-settings': [] }>()
-  const { t } = useI18n()
-  const store = useWorkAssistantStore()
-  const showModelPicker = ref(false)
-  const showSkillPicker = ref(false)
-  const savingModel = ref(false)
-  const togglingSkillId = ref('')
+const props = defineProps<{ status: WorkStatus | null }>()
+const emit = defineEmits<{ 'open-settings': [] }>()
+const { t } = useI18n()
+const store = useWorkAssistantStore()
+const showModelPicker = ref(false)
+const showSkillPicker = ref(false)
+const savingModel = ref(false)
+const togglingSkillId = ref('')
 
-  const activeProvider = computed(
-    () => store.providers.find((item) => item.id === store.activeProviderId) || props.status?.provider
-  )
-  const modelOptions = computed(() => activeProvider.value?.models || [])
-  const currentModel = computed(
-    () => store.activeModel || props.status?.model || activeProvider.value?.defaultModel || ''
-  )
-  const ready = computed(() =>
-    Boolean(
-      props.status?.runtime.installed &&
+const activeProvider = computed(
+  () => store.providers.find((item) => item.id === store.activeProviderId) || props.status?.provider
+)
+const modelOptions = computed(() => activeProvider.value?.models || [])
+const currentModel = computed(
+  () => store.activeModel || props.status?.model || activeProvider.value?.defaultModel || ''
+)
+const ready = computed(() =>
+  Boolean(
+    props.status?.runtime.installed &&
       props.status?.provider?.hasApiKey &&
       (props.status?.model || props.status?.provider?.defaultModel)
-    )
   )
-  const providerModel = computed(() => {
-    if (!activeProvider.value) return t('ai.work.status.noModel')
-    return `${activeProvider.value.name} · ${currentModel.value || t('ai.work.status.noModel')}`
-  })
-  const installedSkills = computed(() => store.skills.filter((skill) => skill.installed))
-  const enabledSkillCount = computed(() => installedSkills.value.filter((skill) => skill.enabled).length)
+)
+const providerModel = computed(() => {
+  if (!activeProvider.value) return t('ai.work.status.noModel')
+  return `${activeProvider.value.name} · ${currentModel.value || t('ai.work.status.noModel')}`
+})
+const installedSkills = computed(() => store.skills.filter((skill) => skill.installed))
+const enabledSkillCount = computed(() => installedSkills.value.filter((skill) => skill.enabled).length)
 
-  const selectModel = (model: string) => {
-    if (!model || model === currentModel.value || savingModel.value) return
-    savingModel.value = true
-    store
-      .savePreferences({ activeModel: model })
-      .then(() => store.refreshStatus())
-      .then(() => {
-        showModelPicker.value = false
-      })
-      .catch((error) => {
-        window.$message?.error(t(parseWorkError(error).key))
-      })
-      .finally(() => {
-        savingModel.value = false
-      })
-  }
+const selectModel = (model: string) => {
+  if (!model || model === currentModel.value || savingModel.value) return
+  savingModel.value = true
+  store
+    .savePreferences({ activeModel: model })
+    .then(() => store.refreshStatus())
+    .then(() => {
+      showModelPicker.value = false
+    })
+    .catch((error) => {
+      window.$message?.error(t(parseWorkError(error).key))
+    })
+    .finally(() => {
+      savingModel.value = false
+    })
+}
 
-  const onToggleSkill = (id: string, enabled: boolean) => {
-    if (togglingSkillId.value) return
-    togglingSkillId.value = id
-    store
-      .toggleSkill(id, enabled)
-      .catch((error) => {
-        window.$message?.error(t(parseWorkError(error).key))
-      })
-      .finally(() => {
-        togglingSkillId.value = ''
-      })
-  }
+const onToggleSkill = (id: string, enabled: boolean) => {
+  if (togglingSkillId.value) return
+  togglingSkillId.value = id
+  store
+    .toggleSkill(id, enabled)
+    .catch((error) => {
+      window.$message?.error(t(parseWorkError(error).key))
+    })
+    .finally(() => {
+      togglingSkillId.value = ''
+    })
+}
 </script>
 
 <style scoped lang="scss">

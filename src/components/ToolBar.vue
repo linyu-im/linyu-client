@@ -4,24 +4,24 @@
   </div>
 </template>
 <script setup lang="ts">
-  import { WebviewWindow } from '@tauri-apps/api/webviewWindow'
-  const emit = defineEmits(['maximized'])
+import { WebviewWindow } from '@tauri-apps/api/webviewWindow'
+const emit = defineEmits(['maximized'])
 
-  let unlistenResized: () => void
-  const resizeChange = async () => {
-    const window = WebviewWindow.getCurrent()
-    emit('maximized', await window.isMaximized())
-  }
-  onMounted(async () => {
-    const window = WebviewWindow.getCurrent()
-    unlistenResized = await window.onResized?.(() => {
-      resizeChange()
-    })
+let unlistenResized: () => void
+const resizeChange = async () => {
+  const window = WebviewWindow.getCurrent()
+  emit('maximized', await window.isMaximized())
+}
+onMounted(async () => {
+  const window = WebviewWindow.getCurrent()
+  unlistenResized = await window.onResized?.(() => {
+    resizeChange()
   })
+})
 
-  onUnmounted(() => {
-    unlistenResized()
-  })
+onUnmounted(() => {
+  unlistenResized()
+})
 </script>
 <style scoped lang="scss">
   .toolbar {

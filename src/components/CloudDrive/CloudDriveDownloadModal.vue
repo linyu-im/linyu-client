@@ -44,85 +44,85 @@
 </template>
 
 <script setup lang="ts">
-  import { DEFAULT_SPACE_DOWNLOAD_PATH } from '@/constants/space'
-  import { useEscapeOverlay } from '@/composables/useEscapeOverlayStack'
-  import { useSpaceUploadStore } from '@/stores/cloudDrive/spaceUpload'
-  import { getDriveListFileIconUrl } from '@/utils/file/fileIcon'
-  import { open } from '@tauri-apps/plugin-dialog'
-  import { useI18n } from 'vue-i18n'
+import { DEFAULT_SPACE_DOWNLOAD_PATH } from '@/constants/space'
+import { useEscapeOverlay } from '@/composables/useEscapeOverlayStack'
+import { useSpaceUploadStore } from '@/stores/cloudDrive/spaceUpload'
+import { getDriveListFileIconUrl } from '@/utils/file/fileIcon'
+import { open } from '@tauri-apps/plugin-dialog'
+import { useI18n } from 'vue-i18n'
 
-  export interface CloudDriveDownloadTarget {
-    fileName: string
-    fileType?: string
+export interface CloudDriveDownloadTarget {
+  fileName: string
+  fileType?: string
+}
+
+const visible = defineModel<boolean>('show', { default: false })
+
+const props = withDefaults(
+  defineProps<{
+    files?: CloudDriveDownloadTarget[]
+  }>(),
+  {
+    files: () => []
   }
+)
 
-  const visible = defineModel<boolean>('show', { default: false })
+const emit = defineEmits<{
+  confirm: [payload: { saveDir: string; setAsDefault: boolean }]
+  cancel: []
+}>()
 
-  const props = withDefaults(
-    defineProps<{
-      files?: CloudDriveDownloadTarget[]
-    }>(),
-    {
-      files: () => []
+const { t } = useI18n()
+const spaceUploadStore = useSpaceUploadStore()
+
+const downloadPath = ref('')
+const setAsDefault = ref(false)
+
+useEscapeOverlay(() => {
+  visible.value = false
+}, visible)
+
+const firstFile = computed(() => props.files[0])
+const fileCount = computed(() => props.files.length)
+const displayName = computed(() => firstFile.value?.fileName || '')
+const iconUrl = computed(() => getDriveListFileIconUrl(firstFile.value?.fileName || '', false))
+
+const syncInitialPath = () => {
+  downloadPath.value = spaceUploadStore.getEffectiveDownloadPath() || DEFAULT_SPACE_DOWNLOAD_PATH
+  setAsDefault.value = false
+}
+
+watch(
+  () => visible.value,
+  (show) => {
+    if (show) syncInitialPath()
+  }
+)
+
+const browsePath = () => {
+  open({
+    directory: true,
+    multiple: false,
+    title: t('drive.transfer.settings.browseTitle'),
+    defaultPath: downloadPath.value || DEFAULT_SPACE_DOWNLOAD_PATH
+  }).then((selected) => {
+    if (typeof selected === 'string' && selected) {
+      downloadPath.value = selected.replace(/\\/g, '/')
     }
-  )
+  })
+}
 
-  const emit = defineEmits<{
-    confirm: [payload: { saveDir: string; setAsDefault: boolean }]
-    cancel: []
-  }>()
+const onCancel = () => {
+  visible.value = false
+  emit('cancel')
+}
 
-  const { t } = useI18n()
-  const spaceUploadStore = useSpaceUploadStore()
-
-  const downloadPath = ref('')
-  const setAsDefault = ref(false)
-
-  useEscapeOverlay(() => {
-    visible.value = false
-  }, visible)
-
-  const firstFile = computed(() => props.files[0])
-  const fileCount = computed(() => props.files.length)
-  const displayName = computed(() => firstFile.value?.fileName || '')
-  const iconUrl = computed(() => getDriveListFileIconUrl(firstFile.value?.fileName || '', false))
-
-  const syncInitialPath = () => {
-    downloadPath.value = spaceUploadStore.getEffectiveDownloadPath() || DEFAULT_SPACE_DOWNLOAD_PATH
-    setAsDefault.value = false
-  }
-
-  watch(
-    () => visible.value,
-    (show) => {
-      if (show) syncInitialPath()
-    }
-  )
-
-  const browsePath = () => {
-    open({
-      directory: true,
-      multiple: false,
-      title: t('drive.transfer.settings.browseTitle'),
-      defaultPath: downloadPath.value || DEFAULT_SPACE_DOWNLOAD_PATH
-    }).then((selected) => {
-      if (typeof selected === 'string' && selected) {
-        downloadPath.value = selected.replace(/\\/g, '/')
-      }
-    })
-  }
-
-  const onCancel = () => {
-    visible.value = false
-    emit('cancel')
-  }
-
-  const onConfirm = () => {
-    const saveDir = downloadPath.value.trim().replace(/\\/g, '/')
-    if (!saveDir) return
-    emit('confirm', { saveDir, setAsDefault: setAsDefault.value })
-    visible.value = false
-  }
+const onConfirm = () => {
+  const saveDir = downloadPath.value.trim().replace(/\\/g, '/')
+  if (!saveDir) return
+  emit('confirm', { saveDir, setAsDefault: setAsDefault.value })
+  visible.value = false
+}
 </script>
 
 <style scoped lang="scss">

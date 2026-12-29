@@ -11,45 +11,45 @@
 </template>
 
 <script setup lang="ts">
-  import { computed } from 'vue'
+import { computed } from 'vue'
 
-  interface Props {
-    href: string
-    size?: number
-    radius?: number | string
-    color?: string
-    hoverColor?: string
-    bg?: string
-    hoverBg?: string
-    disabled?: boolean
-    active?: boolean
-    iconSize?: string
-  }
+interface Props {
+  href: string
+  size?: number
+  radius?: number | string
+  color?: string
+  hoverColor?: string
+  bg?: string
+  hoverBg?: string
+  disabled?: boolean
+  active?: boolean
+  iconSize?: string
+}
 
-  const props = withDefaults(defineProps<Props>(), {
-    size: 32,
-    radius: 5,
-    color: 'var(--text-muted-color)',
-    hoverColor: 'var(--text-muted-color)',
-    bg: 'transparent',
-    hoverBg: 'var(--icon-hover-color)',
-    disabled: false,
-    active: false,
-    iconSize: '60%'
-  })
+const props = withDefaults(defineProps<Props>(), {
+  size: 32,
+  radius: 5,
+  color: 'var(--text-muted-color)',
+  hoverColor: 'var(--text-muted-color)',
+  bg: 'transparent',
+  hoverBg: 'var(--icon-hover-color)',
+  disabled: false,
+  active: false,
+  iconSize: '60%'
+})
 
-  const emit = defineEmits(['click'])
+const emit = defineEmits(['click'])
 
-  const handleClick = (e: MouseEvent) => {
-    if (props.disabled) return
-    emit('click', e)
-  }
+const handleClick = (e: MouseEvent) => {
+  if (props.disabled) return
+  emit('click', e)
+}
 
-  const wrapperStyle = computed(() => ({
-    width: `${props.size}px`,
-    height: `${props.size}px`,
-    borderRadius: typeof props.radius === 'number' ? `${props.radius}px` : props.radius
-  }))
+const wrapperStyle = computed(() => ({
+  width: `${props.size}px`,
+  height: `${props.size}px`,
+  borderRadius: typeof props.radius === 'number' ? `${props.radius}px` : props.radius
+}))
 </script>
 
 <style scoped>

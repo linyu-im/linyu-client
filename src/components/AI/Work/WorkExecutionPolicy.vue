@@ -37,41 +37,38 @@
 </template>
 
 <script setup lang="ts">
-  import type { WorkApprovalMode, WorkMode } from '@/types/cmd/work'
-  import { useI18n } from 'vue-i18n'
+import type { WorkApprovalMode, WorkMode } from '@/types/cmd/work'
+import { useI18n } from 'vue-i18n'
 
-  const props = withDefaults(
-    defineProps<{ workMode: WorkMode; approvalMode: WorkApprovalMode; disabled?: boolean }>(),
-    {
-      disabled: false
-    }
-  )
-  const emit = defineEmits<{
-    'update:work-mode': [value: WorkMode]
-    'update:approval-mode': [value: WorkApprovalMode]
-  }>()
-  const { t } = useI18n()
+const props = withDefaults(defineProps<{ workMode: WorkMode; approvalMode: WorkApprovalMode; disabled?: boolean }>(), {
+  disabled: false
+})
+const emit = defineEmits<{
+  'update:work-mode': [value: WorkMode]
+  'update:approval-mode': [value: WorkApprovalMode]
+}>()
+const { t } = useI18n()
 
-  const workOptions = computed(() =>
-    (['economy', 'balanced', 'delivery'] as WorkMode[]).map((value) => ({
-      value,
-      label: t(`ai.work.policy.workModes.${value}.label`),
-      description: t(`ai.work.policy.workModes.${value}.description`)
-    }))
-  )
-  const approvalOptions = computed(() =>
-    (['ask', 'auto', 'yolo'] as WorkApprovalMode[]).map((value) => ({
-      value,
-      label: t(`ai.work.policy.approvalModes.${value}.label`),
-      description: t(`ai.work.policy.approvalModes.${value}.description`)
-    }))
-  )
-  const currentLabel = computed(
-    () =>
-      `${t(`ai.work.policy.workModes.${props.workMode}.label`)} · ${t(
-        `ai.work.policy.approvalModes.${props.approvalMode}.label`
-      )}`
-  )
+const workOptions = computed(() =>
+  (['economy', 'balanced', 'delivery'] as WorkMode[]).map((value) => ({
+    value,
+    label: t(`ai.work.policy.workModes.${value}.label`),
+    description: t(`ai.work.policy.workModes.${value}.description`)
+  }))
+)
+const approvalOptions = computed(() =>
+  (['ask', 'auto', 'yolo'] as WorkApprovalMode[]).map((value) => ({
+    value,
+    label: t(`ai.work.policy.approvalModes.${value}.label`),
+    description: t(`ai.work.policy.approvalModes.${value}.description`)
+  }))
+)
+const currentLabel = computed(
+  () =>
+    `${t(`ai.work.policy.workModes.${props.workMode}.label`)} · ${t(
+      `ai.work.policy.approvalModes.${props.approvalMode}.label`
+    )}`
+)
 </script>
 
 <style scoped lang="scss">

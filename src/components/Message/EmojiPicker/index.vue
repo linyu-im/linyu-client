@@ -92,136 +92,136 @@
 </template>
 
 <script setup lang="ts">
-  import { useI18n } from 'vue-i18n'
-  import { stickerApi } from '@/api'
-  import { useDefaultStickerCache } from '@/composables/useDefaultStickerCache'
-  import { useUserStickerPackCache } from '@/composables/useUserStickerPackCache'
-  import { useRecentDefaultStickerStore } from '@/stores/message/recentDefaultSticker'
-  import type { Sticker } from '@/types/api/sticker'
-  import StickerItem from './StickerItem.vue'
+import { useI18n } from 'vue-i18n'
+import { stickerApi } from '@/api'
+import { useDefaultStickerCache } from '@/composables/useDefaultStickerCache'
+import { useUserStickerPackCache } from '@/composables/useUserStickerPackCache'
+import { useRecentDefaultStickerStore } from '@/stores/message/recentDefaultSticker'
+import type { Sticker } from '@/types/api/sticker'
+import StickerItem from './StickerItem.vue'
 
-  interface Props {
-    visible?: boolean
+interface Props {
+  visible?: boolean
+}
+
+const props = withDefaults(defineProps<Props>(), {
+  visible: false
+})
+
+const emit = defineEmits<(e: 'select', sticker: Sticker) => void>()
+
+const { t } = useI18n()
+const { cachedDefaultStickers, defaultLoading, loadDefaultStickers } = useDefaultStickerCache()
+const { cachedUserPacks, packLoading, loadUserPacks } = useUserStickerPackCache()
+const recentDefaultStickerStore = useRecentDefaultStickerStore()
+
+const recentDefaultStickers = computed(() => recentDefaultStickerStore.stickers)
+
+const DEFAULT_TAB = 'default'
+const FAVORITE_TAB = 'favorite'
+
+const activeTab = ref(DEFAULT_TAB)
+const favoriteStickers = ref<Sticker[]>([])
+const favoriteLoading = ref(false)
+
+const isPackTab = computed(() => activeTab.value !== DEFAULT_TAB && activeTab.value !== FAVORITE_TAB)
+
+const activePackStickers = computed(() => {
+  const pack = cachedUserPacks.value.find((item) => item.id === activeTab.value)
+  return pack?.stickers ?? []
+})
+
+const contentLoading = computed(() => {
+  if (activeTab.value === DEFAULT_TAB) return defaultLoading.value
+  if (activeTab.value === FAVORITE_TAB) return favoriteLoading.value
+  if (isPackTab.value) return packLoading.value
+  return false
+})
+const contentScrollRef = ref<HTMLElement | null>(null)
+const tabScrollRef = ref<HTMLElement | null>(null)
+const showTabScrollHint = ref(false)
+
+const resetContentScroll = () => {
+  contentScrollRef.value?.scrollTo({ top: 0 })
+}
+
+const updateTabScrollHint = () => {
+  const el = tabScrollRef.value
+  if (!el) {
+    showTabScrollHint.value = false
+    return
   }
+  showTabScrollHint.value = el.scrollWidth > el.clientWidth + 4
+}
 
-  const props = withDefaults(defineProps<Props>(), {
-    visible: false
-  })
+const scrollTabsRight = () => {
+  tabScrollRef.value?.scrollBy({ left: 120, behavior: 'smooth' })
+}
 
-  const emit = defineEmits<(e: 'select', sticker: Sticker) => void>()
-
-  const { t } = useI18n()
-  const { cachedDefaultStickers, defaultLoading, loadDefaultStickers } = useDefaultStickerCache()
-  const { cachedUserPacks, packLoading, loadUserPacks } = useUserStickerPackCache()
-  const recentDefaultStickerStore = useRecentDefaultStickerStore()
-
-  const recentDefaultStickers = computed(() => recentDefaultStickerStore.stickers)
-
-  const DEFAULT_TAB = 'default'
-  const FAVORITE_TAB = 'favorite'
-
-  const activeTab = ref(DEFAULT_TAB)
-  const favoriteStickers = ref<Sticker[]>([])
-  const favoriteLoading = ref(false)
-
-  const isPackTab = computed(() => activeTab.value !== DEFAULT_TAB && activeTab.value !== FAVORITE_TAB)
-
-  const activePackStickers = computed(() => {
-    const pack = cachedUserPacks.value.find((item) => item.id === activeTab.value)
-    return pack?.stickers ?? []
-  })
-
-  const contentLoading = computed(() => {
-    if (activeTab.value === DEFAULT_TAB) return defaultLoading.value
-    if (activeTab.value === FAVORITE_TAB) return favoriteLoading.value
-    if (isPackTab.value) return packLoading.value
-    return false
-  })
-  const contentScrollRef = ref<HTMLElement | null>(null)
-  const tabScrollRef = ref<HTMLElement | null>(null)
-  const showTabScrollHint = ref(false)
-
-  const resetContentScroll = () => {
-    contentScrollRef.value?.scrollTo({ top: 0 })
-  }
-
-  const updateTabScrollHint = () => {
-    const el = tabScrollRef.value
-    if (!el) {
-      showTabScrollHint.value = false
-      return
-    }
-    showTabScrollHint.value = el.scrollWidth > el.clientWidth + 4
-  }
-
-  const scrollTabsRight = () => {
-    tabScrollRef.value?.scrollBy({ left: 120, behavior: 'smooth' })
-  }
-
-  const onOpen = () => {
-    activeTab.value = DEFAULT_TAB
-    resetContentScroll()
-    Promise.all([loadDefaultStickers(), loadUserPacks()]).then(() => {
-      nextTick(() => {
-        resetContentScroll()
-        updateTabScrollHint()
-      })
+const onOpen = () => {
+  activeTab.value = DEFAULT_TAB
+  resetContentScroll()
+  Promise.all([loadDefaultStickers(), loadUserPacks()]).then(() => {
+    nextTick(() => {
+      resetContentScroll()
+      updateTabScrollHint()
     })
-  }
+  })
+}
 
-  const loadFavorites = () => {
-    favoriteLoading.value = true
-    stickerApi.favoriteList().then((res) => {
-      if (res.code === 0 && res.data) {
-        favoriteStickers.value = res.data
-      } else if (res.code !== 0) {
-        window.$message.error(res.msg)
-      }
-      favoriteLoading.value = false
-      nextTick(() => {
-        resetContentScroll()
-        updateTabScrollHint()
-      })
+const loadFavorites = () => {
+  favoriteLoading.value = true
+  stickerApi.favoriteList().then((res) => {
+    if (res.code === 0 && res.data) {
+      favoriteStickers.value = res.data
+    } else if (res.code !== 0) {
+      window.$message.error(res.msg)
+    }
+    favoriteLoading.value = false
+    nextTick(() => {
+      resetContentScroll()
+      updateTabScrollHint()
     })
+  })
+}
+
+const switchTab = (tab: string) => {
+  activeTab.value = tab
+  resetContentScroll()
+  if (tab === FAVORITE_TAB) {
+    loadFavorites()
   }
+}
 
-  const switchTab = (tab: string) => {
-    activeTab.value = tab
-    resetContentScroll()
-    if (tab === FAVORITE_TAB) {
-      loadFavorites()
-    }
+const onSelect = (item: Sticker) => {
+  if (activeTab.value === DEFAULT_TAB) {
+    recentDefaultStickerStore.addSticker(item)
   }
+  emit('select', item)
+}
 
-  const onSelect = (item: Sticker) => {
-    if (activeTab.value === DEFAULT_TAB) {
-      recentDefaultStickerStore.addSticker(item)
-    }
-    emit('select', item)
-  }
-
-  watch(
-    () => props.visible,
-    (show) => {
-      if (show) {
-        onOpen()
-      }
-    }
-  )
-
-  onMounted(() => {
-    loadDefaultStickers()
-    loadUserPacks()
-    if (props.visible) {
+watch(
+  () => props.visible,
+  (show) => {
+    if (show) {
       onOpen()
     }
-    nextTick(updateTabScrollHint)
-    window.addEventListener('resize', updateTabScrollHint)
-  })
+  }
+)
 
-  onBeforeUnmount(() => {
-    window.removeEventListener('resize', updateTabScrollHint)
-  })
+onMounted(() => {
+  loadDefaultStickers()
+  loadUserPacks()
+  if (props.visible) {
+    onOpen()
+  }
+  nextTick(updateTabScrollHint)
+  window.addEventListener('resize', updateTabScrollHint)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', updateTabScrollHint)
+})
 </script>
 
 <style scoped lang="scss">

@@ -45,25 +45,25 @@
 </template>
 
 <script setup lang="ts">
-  import type { MomentFilter } from '@/types/api/moment'
-  import { useI18n } from 'vue-i18n'
+import type { MomentFilter } from '@/types/api/moment'
+import { useI18n } from 'vue-i18n'
 
-  defineProps<{
-    activeFilter: MomentFilter
-  }>()
+defineProps<{
+  activeFilter: MomentFilter
+}>()
 
-  const emit = defineEmits<{
-    'update:activeFilter': [value: MomentFilter]
-    refresh: []
-    compose: []
-  }>()
+const emit = defineEmits<{
+  'update:activeFilter': [value: MomentFilter]
+  refresh: []
+  compose: []
+}>()
 
-  const { t } = useI18n()
+const { t } = useI18n()
 
-  const filterItems = computed(() => [
-    { key: 'all' as MomentFilter, label: t('moment.nav.all') },
-    { key: 'mine' as MomentFilter, label: t('moment.nav.mine') }
-  ])
+const filterItems = computed(() => [
+  { key: 'all' as MomentFilter, label: t('moment.nav.all') },
+  { key: 'mine' as MomentFilter, label: t('moment.nav.mine') }
+])
 </script>
 
 <style scoped lang="scss">

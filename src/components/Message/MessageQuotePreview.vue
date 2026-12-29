@@ -13,177 +13,175 @@
 </template>
 
 <script setup lang="tsx">
-  import { useI18n } from 'vue-i18n'
-  import type { Message } from '@/types/api/message'
-  import { SceneType } from '@/constants/common'
-  import { useMessageDbStore } from '@/stores/message/messageDb'
-  import { useNameStore } from '@/stores/user/name'
-  import { resolveLocalMediaDisplayUrl, toLocalFileDisplayUrl } from '@/utils/file/blobFilePath'
-  import { formatCallRecordSummary } from '@/utils/message/callRecord'
+import { useI18n } from 'vue-i18n'
+import type { Message } from '@/types/api/message'
+import { SceneType } from '@/constants/common'
+import { useMessageDbStore } from '@/stores/message/messageDb'
+import { useNameStore } from '@/stores/user/name'
+import { resolveLocalMediaDisplayUrl, toLocalFileDisplayUrl } from '@/utils/file/blobFilePath'
+import { formatCallRecordSummary } from '@/utils/message/callRecord'
 
-  const props = withDefaults(
-    defineProps<{
-      message?: Message | null
-      /** 传入引用消息 id 时从本地库查询（与 message 二选一，message 优先） */
-      quoteMsgId?: string
-      /** 消息查不到时的占位文案；为空则不渲染缺省态 */
-      missingText?: string
-    }>(),
-    {
-      message: null,
-      quoteMsgId: '',
-      missingText: ''
-    }
-  )
-
-  const { t } = useI18n()
-  const nameStore = useNameStore()
-  const messageDbStore = useMessageDbStore()
-  const quoteName = ref('...')
-  const resolvedMessage = ref<Message | null>(null)
-  const lookupDone = ref(false)
-
-  const visible = computed(() => {
-    if (props.message) return true
-    if (props.quoteMsgId) return lookupDone.value && (!!resolvedMessage.value || !!props.missingText)
-    return !!props.missingText
-  })
-
-  const IMAGE_THUMB_PATTERN = /\.(jpe?g|png|gif|webp|bmp|avif)(\?|#|$)/i
-
-  const isImageThumbUrl = (thumbUrl: string, mediaUrl = '') => {
-    if (!thumbUrl) return false
-    if (mediaUrl && thumbUrl !== mediaUrl) return true
-    return /^data:image\//i.test(thumbUrl) || IMAGE_THUMB_PATTERN.test(thumbUrl)
+const props = withDefaults(
+  defineProps<{
+    message?: Message | null
+    /** 传入引用消息 id 时从本地库查询（与 message 二选一，message 优先） */
+    quoteMsgId?: string
+    /** 消息查不到时的占位文案；为空则不渲染缺省态 */
+    missingText?: string
+  }>(),
+  {
+    message: null,
+    quoteMsgId: '',
+    missingText: ''
   }
+)
 
-  const renderMedia = (src: string, options?: { play?: boolean; asVideo?: boolean }) => (
-    <div class="message-quote-preview__media-wrap">
-      {options?.asVideo ? (
-        <video class="message-quote-preview__media" src={src} preload="metadata" muted playsinline />
-      ) : (
-        <img class="message-quote-preview__media" src={src} alt="" />
-      )}
-      {options?.play ? <div class="message-quote-preview__media-play" /> : null}
-    </div>
-  )
+const { t } = useI18n()
+const nameStore = useNameStore()
+const messageDbStore = useMessageDbStore()
+const quoteName = ref('...')
+const resolvedMessage = ref<Message | null>(null)
+const lookupDone = ref(false)
 
-  const renderPreview = (message: Message) => {
-    switch (message.msgType) {
-      case 'text':
-        return (
-          <span class="message-quote-preview__preview truncate">
-            {message.content.text.replace(/\s+/g, ' ').trim()}
-          </span>
-        )
-      case 'image': {
-        const localPath = message.localExt?.localPath
-        const url = localPath
-          ? toLocalFileDisplayUrl(localPath)
-          : resolveLocalMediaDisplayUrl(message.content.imgThumbUrl || message.content.imgUrl)
-        if (url) return renderMedia(url)
-        return <span class="message-quote-preview__preview truncate">[{t('message.msgType.image')}]</span>
-      }
-      case 'video': {
-        const { videoThumbUrl, videoUrl } = message.content
-        if (isImageThumbUrl(videoThumbUrl, videoUrl)) {
-          const src = resolveLocalMediaDisplayUrl(videoThumbUrl)
-          if (src) return renderMedia(src, { play: true })
-        }
-        const localPath = message.localExt?.localPath
-        const videoSrc = localPath
-          ? toLocalFileDisplayUrl(localPath)
-          : resolveLocalMediaDisplayUrl(videoUrl || videoThumbUrl)
-        if (videoSrc) return renderMedia(videoSrc, { play: true, asVideo: true })
-        return <span class="message-quote-preview__preview truncate">[{t('message.msgType.video')}]</span>
-      }
-      case 'file':
-        return (
-          <span class="message-quote-preview__preview truncate">
-            {message.content.fileName || `[${t('message.msgType.file')}]`}
-          </span>
-        )
-      case 'cloud_share': {
-        const files = message.content.files || []
-        const firstName = files[0]?.shareName || ''
-        const previewName =
-          files.length > 1 ? t('message.cloudShare.multiName', { name: firstName, count: files.length }) : firstName
-        return (
-          <span class="message-quote-preview__preview truncate">
-            {`[${t('message.msgType.cloud_share')}] ${previewName}`.trim()}
-          </span>
-        )
-      }
-      case 'voice':
-        return <span class="message-quote-preview__preview truncate">[{t('message.msgType.voice')}]</span>
-      case 'sticker':
-        return <span class="message-quote-preview__preview truncate">[{t('message.msgType.sticker')}]</span>
-      case 'ecard':
-        return (
-          <span class="message-quote-preview__preview truncate">
-            {`[${t('message.msgType.ecard')}] ${message.content.userName || ''}`.trim()}
-          </span>
-        )
-      case 'call_record':
-        return (
-          <span class="message-quote-preview__preview truncate">
-            {formatCallRecordSummary(message.content, t, { withType: true })}
-          </span>
-        )
-      default:
-        return <span class="message-quote-preview__preview truncate">[{t('message.msgType.unknown')}]</span>
+const visible = computed(() => {
+  if (props.message) return true
+  if (props.quoteMsgId) return lookupDone.value && (!!resolvedMessage.value || !!props.missingText)
+  return !!props.missingText
+})
+
+const IMAGE_THUMB_PATTERN = /\.(jpe?g|png|gif|webp|bmp|avif)(\?|#|$)/i
+
+const isImageThumbUrl = (thumbUrl: string, mediaUrl = '') => {
+  if (!thumbUrl) return false
+  if (mediaUrl && thumbUrl !== mediaUrl) return true
+  return /^data:image\//i.test(thumbUrl) || IMAGE_THUMB_PATTERN.test(thumbUrl)
+}
+
+const renderMedia = (src: string, options?: { play?: boolean; asVideo?: boolean }) => (
+  <div class="message-quote-preview__media-wrap">
+    {options?.asVideo ? (
+      <video class="message-quote-preview__media" src={src} preload="metadata" muted playsinline />
+    ) : (
+      <img class="message-quote-preview__media" src={src} alt="" />
+    )}
+    {options?.play ? <div class="message-quote-preview__media-play" /> : null}
+  </div>
+)
+
+const renderPreview = (message: Message) => {
+  switch (message.msgType) {
+    case 'text':
+      return (
+        <span class="message-quote-preview__preview truncate">{message.content.text.replace(/\s+/g, ' ').trim()}</span>
+      )
+    case 'image': {
+      const localPath = message.localExt?.localPath
+      const url = localPath
+        ? toLocalFileDisplayUrl(localPath)
+        : resolveLocalMediaDisplayUrl(message.content.imgThumbUrl || message.content.imgUrl)
+      if (url) return renderMedia(url)
+      return <span class="message-quote-preview__preview truncate">[{t('message.msgType.image')}]</span>
     }
+    case 'video': {
+      const { videoThumbUrl, videoUrl } = message.content
+      if (isImageThumbUrl(videoThumbUrl, videoUrl)) {
+        const src = resolveLocalMediaDisplayUrl(videoThumbUrl)
+        if (src) return renderMedia(src, { play: true })
+      }
+      const localPath = message.localExt?.localPath
+      const videoSrc = localPath
+        ? toLocalFileDisplayUrl(localPath)
+        : resolveLocalMediaDisplayUrl(videoUrl || videoThumbUrl)
+      if (videoSrc) return renderMedia(videoSrc, { play: true, asVideo: true })
+      return <span class="message-quote-preview__preview truncate">[{t('message.msgType.video')}]</span>
+    }
+    case 'file':
+      return (
+        <span class="message-quote-preview__preview truncate">
+          {message.content.fileName || `[${t('message.msgType.file')}]`}
+        </span>
+      )
+    case 'cloud_share': {
+      const files = message.content.files || []
+      const firstName = files[0]?.shareName || ''
+      const previewName =
+        files.length > 1 ? t('message.cloudShare.multiName', { name: firstName, count: files.length }) : firstName
+      return (
+        <span class="message-quote-preview__preview truncate">
+          {`[${t('message.msgType.cloud_share')}] ${previewName}`.trim()}
+        </span>
+      )
+    }
+    case 'voice':
+      return <span class="message-quote-preview__preview truncate">[{t('message.msgType.voice')}]</span>
+    case 'sticker':
+      return <span class="message-quote-preview__preview truncate">[{t('message.msgType.sticker')}]</span>
+    case 'ecard':
+      return (
+        <span class="message-quote-preview__preview truncate">
+          {`[${t('message.msgType.ecard')}] ${message.content.userName || ''}`.trim()}
+        </span>
+      )
+    case 'call_record':
+      return (
+        <span class="message-quote-preview__preview truncate">
+          {formatCallRecordSummary(message.content, t, { withType: true })}
+        </span>
+      )
+    default:
+      return <span class="message-quote-preview__preview truncate">[{t('message.msgType.unknown')}]</span>
   }
+}
 
-  const previewContent = computed(() => {
-    const message = resolvedMessage.value
-    if (!message) return () => <span />
-    return () => renderPreview(message)
-  })
+const previewContent = computed(() => {
+  const message = resolvedMessage.value
+  if (!message) return () => <span />
+  return () => renderPreview(message)
+})
 
-  watch(
-    () => [props.message, props.quoteMsgId] as const,
-    ([message, quoteMsgId]) => {
-      if (message) {
-        resolvedMessage.value = message
-        lookupDone.value = true
-        return
-      }
-      resolvedMessage.value = null
-      if (!quoteMsgId) {
-        lookupDone.value = true
-        return
-      }
-      lookupDone.value = false
-      messageDbStore.getMessageById(quoteMsgId).then((msg) => {
-        if (props.message || props.quoteMsgId !== quoteMsgId) return
-        resolvedMessage.value = msg
-        lookupDone.value = true
-      })
-    },
-    { immediate: true }
-  )
+watch(
+  () => [props.message, props.quoteMsgId] as const,
+  ([message, quoteMsgId]) => {
+    if (message) {
+      resolvedMessage.value = message
+      lookupDone.value = true
+      return
+    }
+    resolvedMessage.value = null
+    if (!quoteMsgId) {
+      lookupDone.value = true
+      return
+    }
+    lookupDone.value = false
+    messageDbStore.getMessageById(quoteMsgId).then((msg) => {
+      if (props.message || props.quoteMsgId !== quoteMsgId) return
+      resolvedMessage.value = msg
+      lookupDone.value = true
+    })
+  },
+  { immediate: true }
+)
 
-  watch(
-    resolvedMessage,
-    (message) => {
-      if (!message) {
-        quoteName.value = '...'
-        return
+watch(
+  resolvedMessage,
+  (message) => {
+    if (!message) {
+      quoteName.value = '...'
+      return
+    }
+    const type = message.fromType === 'robot' ? 'robot' : 'user'
+    const groupId = message.sceneType === SceneType.Group && type === 'user' ? message.toId : ''
+    const cached = nameStore.getCachedName(type, message.fromId, groupId)
+    quoteName.value = cached || '...'
+    if (cached) return
+    nameStore.resolveName(type, message.fromId, groupId).then((name) => {
+      if (resolvedMessage.value?.id === message.id && name) {
+        quoteName.value = name
       }
-      const type = message.fromType === 'robot' ? 'robot' : 'user'
-      const groupId = message.sceneType === SceneType.Group && type === 'user' ? message.toId : ''
-      const cached = nameStore.getCachedName(type, message.fromId, groupId)
-      quoteName.value = cached || '...'
-      if (cached) return
-      nameStore.resolveName(type, message.fromId, groupId).then((name) => {
-        if (resolvedMessage.value?.id === message.id && name) {
-          quoteName.value = name
-        }
-      })
-    },
-    { immediate: true }
-  )
+    })
+  },
+  { immediate: true }
+)
 </script>
 
 <style lang="scss">

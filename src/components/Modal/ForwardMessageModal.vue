@@ -157,175 +157,174 @@
 </template>
 
 <script setup lang="ts">
-  import { contactsApi } from '@/api'
-  import { SceneType } from '@/constants/common'
-  import MessageItem from '@/components/Message/MessageList/Item/index.vue'
-  import { useEscapeOverlay } from '@/composables/useEscapeOverlayStack'
-  import { useMessageForwardStore } from '@/stores/message/messageForward'
-  import type { Contact } from '@/types/api/contacts'
-  import type { Message } from '@/types/api/message'
-  import { useI18n } from 'vue-i18n'
+import { contactsApi } from '@/api'
+import { SceneType } from '@/constants/common'
+import MessageItem from '@/components/Message/MessageList/Item/index.vue'
+import { useEscapeOverlay } from '@/composables/useEscapeOverlayStack'
+import { useMessageForwardStore } from '@/stores/message/messageForward'
+import type { Contact } from '@/types/api/contacts'
+import type { Message } from '@/types/api/message'
+import { useI18n } from 'vue-i18n'
 
-  type SectionKey = 'friend' | 'group'
+type SectionKey = 'friend' | 'group'
 
-  interface SelectedContactItem {
-    id: string
-    peerId: string
-    name: string
-    sceneType: SceneType
+interface SelectedContactItem {
+  id: string
+  peerId: string
+  name: string
+  sceneType: SceneType
+}
+
+const messageForwardStore = useMessageForwardStore()
+const props = defineProps<{
+  message: Message
+}>()
+
+const emit = defineEmits<{
+  close: []
+}>()
+
+useEscapeOverlay(() => {
+  emit('close')
+}, true)
+
+const { t } = useI18n()
+
+const isPlainBubble = (msg: Message) => msg.msgType === 'image' || msg.msgType === 'video' || msg.msgType === 'sticker'
+
+const searchKeyword = ref('')
+const selectedChatIds = ref<string[]>([])
+const sending = ref(false)
+const friendList = ref<Contact[]>([])
+const groupList = ref<Contact[]>([])
+const friendListLoading = ref(false)
+const groupListLoading = ref(false)
+const expandedSections = ref<Record<SectionKey, boolean>>({
+  friend: true,
+  group: false
+})
+
+const getFriendDisplayName = (contact: Contact) => contact.remark || contact.username
+
+const getGroupDisplayName = (contact: Contact) => {
+  const name = contact.groupName || contact.remark || contact.username
+  if (contact.groupMemberNum != null) {
+    return `${name} (${contact.groupMemberNum})`
   }
+  return name
+}
 
-  const messageForwardStore = useMessageForwardStore()
-  const props = defineProps<{
-    message: Message
-  }>()
+const matchKeyword = (name: string) => {
+  const keyword = searchKeyword.value.trim().toLowerCase()
+  if (!keyword) return true
+  return name.toLowerCase().includes(keyword)
+}
 
-  const emit = defineEmits<{
-    close: []
-  }>()
+const filteredFriends = computed(() =>
+  friendList.value.filter((contact) => matchKeyword(getFriendDisplayName(contact)))
+)
 
-  useEscapeOverlay(() => {
-    emit('close')
-  }, true)
+const filteredGroups = computed(() => groupList.value.filter((contact) => matchKeyword(getGroupDisplayName(contact))))
 
-  const { t } = useI18n()
-
-  const isPlainBubble = (msg: Message) =>
-    msg.msgType === 'image' || msg.msgType === 'video' || msg.msgType === 'sticker'
-
-  const searchKeyword = ref('')
-  const selectedChatIds = ref<string[]>([])
-  const sending = ref(false)
-  const friendList = ref<Contact[]>([])
-  const groupList = ref<Contact[]>([])
-  const friendListLoading = ref(false)
-  const groupListLoading = ref(false)
-  const expandedSections = ref<Record<SectionKey, boolean>>({
-    friend: true,
-    group: false
-  })
-
-  const getFriendDisplayName = (contact: Contact) => contact.remark || contact.username
-
-  const getGroupDisplayName = (contact: Contact) => {
-    const name = contact.groupName || contact.remark || contact.username
-    if (contact.groupMemberNum != null) {
-      return `${name} (${contact.groupMemberNum})`
-    }
-    return name
+const contactMap = computed(() => {
+  const map = new Map<string, Contact>()
+  for (const contact of [...groupList.value, ...friendList.value]) {
+    map.set(contact.id, contact)
   }
+  return map
+})
 
-  const matchKeyword = (name: string) => {
-    const keyword = searchKeyword.value.trim().toLowerCase()
-    if (!keyword) return true
-    return name.toLowerCase().includes(keyword)
-  }
+const groupIdSet = computed(() => new Set(groupList.value.map((contact) => contact.id)))
 
-  const filteredFriends = computed(() =>
-    friendList.value.filter((contact) => matchKeyword(getFriendDisplayName(contact)))
-  )
-
-  const filteredGroups = computed(() => groupList.value.filter((contact) => matchKeyword(getGroupDisplayName(contact))))
-
-  const contactMap = computed(() => {
-    const map = new Map<string, Contact>()
-    for (const contact of [...groupList.value, ...friendList.value]) {
-      map.set(contact.id, contact)
-    }
-    return map
-  })
-
-  const groupIdSet = computed(() => new Set(groupList.value.map((contact) => contact.id)))
-
-  const selectedContacts = computed<SelectedContactItem[]>(() =>
-    selectedChatIds.value
-      .map((id) => {
-        const contact = contactMap.value.get(id)
-        if (!contact) return null
-        const isGroup = groupIdSet.value.has(id)
-        return {
-          id: contact.id,
-          peerId: contact.peerId,
-          name: isGroup ? getGroupDisplayName(contact) : getFriendDisplayName(contact),
-          sceneType: isGroup ? SceneType.Group : SceneType.User
-        }
-      })
-      .filter((item): item is SelectedContactItem => item !== null)
-  )
-
-  const toggleSection = (key: SectionKey) => {
-    expandedSections.value[key] = !expandedSections.value[key]
-  }
-
-  const fetchFriendList = () => {
-    if (friendListLoading.value) return
-    friendListLoading.value = true
-    contactsApi.friendList().then((res) => {
-      if (res.code === 0 && res.data) {
-        friendList.value = res.data
-      } else {
-        window.$message.error(res.msg)
+const selectedContacts = computed<SelectedContactItem[]>(() =>
+  selectedChatIds.value
+    .map((id) => {
+      const contact = contactMap.value.get(id)
+      if (!contact) return null
+      const isGroup = groupIdSet.value.has(id)
+      return {
+        id: contact.id,
+        peerId: contact.peerId,
+        name: isGroup ? getGroupDisplayName(contact) : getFriendDisplayName(contact),
+        sceneType: isGroup ? SceneType.Group : SceneType.User
       }
-      friendListLoading.value = false
     })
-  }
+    .filter((item): item is SelectedContactItem => item !== null)
+)
 
-  const fetchGroupList = () => {
-    if (groupListLoading.value) return
-    groupListLoading.value = true
-    contactsApi.groupList().then((res) => {
-      if (res.code === 0 && res.data) {
-        groupList.value = res.data
-      } else {
-        window.$message.error(res.msg)
-      }
-      groupListLoading.value = false
-    })
-  }
+const toggleSection = (key: SectionKey) => {
+  expandedSections.value[key] = !expandedSections.value[key]
+}
 
-  const fetchContactLists = () => {
-    fetchFriendList()
-    fetchGroupList()
-  }
-
-  fetchContactLists()
-
-  watch(searchKeyword, (keyword) => {
-    if (!keyword.trim()) return
-    expandedSections.value.friend = true
-    expandedSections.value.group = true
-  })
-
-  const isChatSelected = (chatId: string) => selectedChatIds.value.includes(chatId)
-
-  const toggleChat = (chatId: string) => {
-    if (isChatSelected(chatId)) {
-      selectedChatIds.value = selectedChatIds.value.filter((id) => id !== chatId)
+const fetchFriendList = () => {
+  if (friendListLoading.value) return
+  friendListLoading.value = true
+  contactsApi.friendList().then((res) => {
+    if (res.code === 0 && res.data) {
+      friendList.value = res.data
     } else {
-      selectedChatIds.value = [...selectedChatIds.value, chatId]
+      window.$message.error(res.msg)
     }
-  }
+    friendListLoading.value = false
+  })
+}
 
-  const removeChat = (chatId: string) => {
+const fetchGroupList = () => {
+  if (groupListLoading.value) return
+  groupListLoading.value = true
+  contactsApi.groupList().then((res) => {
+    if (res.code === 0 && res.data) {
+      groupList.value = res.data
+    } else {
+      window.$message.error(res.msg)
+    }
+    groupListLoading.value = false
+  })
+}
+
+const fetchContactLists = () => {
+  fetchFriendList()
+  fetchGroupList()
+}
+
+fetchContactLists()
+
+watch(searchKeyword, (keyword) => {
+  if (!keyword.trim()) return
+  expandedSections.value.friend = true
+  expandedSections.value.group = true
+})
+
+const isChatSelected = (chatId: string) => selectedChatIds.value.includes(chatId)
+
+const toggleChat = (chatId: string) => {
+  if (isChatSelected(chatId)) {
     selectedChatIds.value = selectedChatIds.value.filter((id) => id !== chatId)
+  } else {
+    selectedChatIds.value = [...selectedChatIds.value, chatId]
   }
+}
 
-  const onCancel = () => {
-    emit('close')
-  }
+const removeChat = (chatId: string) => {
+  selectedChatIds.value = selectedChatIds.value.filter((id) => id !== chatId)
+}
 
-  const onSend = () => {
-    if (selectedContacts.value.length === 0 || sending.value) return
+const onCancel = () => {
+  emit('close')
+}
 
-    sending.value = true
-    const peers = selectedContacts.value.map((item) => ({
-      peerId: item.peerId,
-      sceneType: item.sceneType
-    }))
-    messageForwardStore.forward(peers, props.message)
-    sending.value = false
-    emit('close')
-  }
+const onSend = () => {
+  if (selectedContacts.value.length === 0 || sending.value) return
+
+  sending.value = true
+  const peers = selectedContacts.value.map((item) => ({
+    peerId: item.peerId,
+    sceneType: item.sceneType
+  }))
+  messageForwardStore.forward(peers, props.message)
+  sending.value = false
+  emit('close')
+}
 </script>
 
 <style scoped lang="scss">

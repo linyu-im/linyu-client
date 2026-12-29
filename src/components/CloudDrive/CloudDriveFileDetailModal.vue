@@ -65,138 +65,138 @@
 </template>
 
 <script setup lang="ts">
-  import { spaceApi } from '@/api'
-  import { useEscapeOverlay } from '@/composables/useEscapeOverlayStack'
-  import type { SpaceUserFileDetailResult } from '@/types/api/space'
-  import { getDriveListFileIconUrl } from '@/utils/file/fileIcon'
-  import { useI18n } from 'vue-i18n'
+import { spaceApi } from '@/api'
+import { useEscapeOverlay } from '@/composables/useEscapeOverlayStack'
+import type { SpaceUserFileDetailResult } from '@/types/api/space'
+import { getDriveListFileIconUrl } from '@/utils/file/fileIcon'
+import { useI18n } from 'vue-i18n'
 
-  const IMAGE_EXTS = new Set(['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'svg', 'ico', 'heic', 'heif'])
-  const ARCHIVE_EXTS = new Set(['zip', 'rar', '7z', 'tar', 'gz', 'tgz', 'bz2', 'xz'])
+const IMAGE_EXTS = new Set(['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'svg', 'ico', 'heic', 'heif'])
+const ARCHIVE_EXTS = new Set(['zip', 'rar', '7z', 'tar', 'gz', 'tgz', 'bz2', 'xz'])
 
-  const visible = defineModel<boolean>('show', { default: false })
+const visible = defineModel<boolean>('show', { default: false })
 
-  const props = withDefaults(
-    defineProps<{
-      spaceFileId?: string
-    }>(),
-    {
-      spaceFileId: ''
-    }
-  )
-
-  const { t, locale } = useI18n()
-
-  const loading = ref(false)
-  const detail = ref<SpaceUserFileDetailResult | null>(null)
-
-  useEscapeOverlay(() => {
-    visible.value = false
-  }, visible)
-
-  const iconUrl = computed(() => {
-    if (!detail.value) return getDriveListFileIconUrl('', true)
-    return getDriveListFileIconUrl(detail.value.fileName, detail.value.isDir)
-  })
-
-  const typeLabel = computed(() => {
-    if (!detail.value) return ''
-    if (detail.value.isDir) return t('drive.files.types.folder')
-    const ext = (detail.value.fileType || '').trim().toLowerCase()
-    if (!ext || ext === 'file' || ext === 'folder') return t('drive.files.types.file')
-    if (IMAGE_EXTS.has(ext)) return t('drive.files.types.image')
-    if (ext === 'pdf') return t('drive.files.types.pdf')
-    if (ARCHIVE_EXTS.has(ext)) return t('drive.files.types.archive')
-    return ext.toUpperCase()
-  })
-
-  const locationLabel = computed(() => {
-    const location = (detail.value?.location || '').trim()
-    if (!location || location === '/') return t('drive.sidebar.myDrive')
-    return location
-  })
-
-  const formatBytes = (bytes: number) => {
-    if (!Number.isFinite(bytes) || bytes <= 0) return '0 B'
-    if (bytes < 1024) return `${bytes} B`
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(2)} KB`
-    if (bytes < 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(2)} MB`
-    if (bytes < 1024 * 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024 / 1024).toFixed(2)} GB`
-    return `${(bytes / 1024 / 1024 / 1024 / 1024).toFixed(2)} TB`
+const props = withDefaults(
+  defineProps<{
+    spaceFileId?: string
+  }>(),
+  {
+    spaceFileId: ''
   }
+)
 
-  const sizeLabel = computed(() => {
-    const size = Number(detail.value?.size) || 0
-    return t('drive.detail.sizeValue', {
-      size: formatBytes(size),
-      bytes: size.toLocaleString(locale.value === 'zh' ? 'zh-CN' : 'en-US')
-    })
+const { t, locale } = useI18n()
+
+const loading = ref(false)
+const detail = ref<SpaceUserFileDetailResult | null>(null)
+
+useEscapeOverlay(() => {
+  visible.value = false
+}, visible)
+
+const iconUrl = computed(() => {
+  if (!detail.value) return getDriveListFileIconUrl('', true)
+  return getDriveListFileIconUrl(detail.value.fileName, detail.value.isDir)
+})
+
+const typeLabel = computed(() => {
+  if (!detail.value) return ''
+  if (detail.value.isDir) return t('drive.files.types.folder')
+  const ext = (detail.value.fileType || '').trim().toLowerCase()
+  if (!ext || ext === 'file' || ext === 'folder') return t('drive.files.types.file')
+  if (IMAGE_EXTS.has(ext)) return t('drive.files.types.image')
+  if (ext === 'pdf') return t('drive.files.types.pdf')
+  if (ARCHIVE_EXTS.has(ext)) return t('drive.files.types.archive')
+  return ext.toUpperCase()
+})
+
+const locationLabel = computed(() => {
+  const location = (detail.value?.location || '').trim()
+  if (!location || location === '/') return t('drive.sidebar.myDrive')
+  return location
+})
+
+const formatBytes = (bytes: number) => {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B'
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(2)} KB`
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(2)} MB`
+  if (bytes < 1024 * 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024 / 1024).toFixed(2)} GB`
+  return `${(bytes / 1024 / 1024 / 1024 / 1024).toFixed(2)} TB`
+}
+
+const sizeLabel = computed(() => {
+  const size = Number(detail.value?.size) || 0
+  return t('drive.detail.sizeValue', {
+    size: formatBytes(size),
+    bytes: size.toLocaleString(locale.value === 'zh' ? 'zh-CN' : 'en-US')
   })
+})
 
-  const pad = (value: number) => String(value).padStart(2, '0')
+const pad = (value: number) => String(value).padStart(2, '0')
 
-  const modifiedLabel = computed(() => {
-    const raw = (detail.value?.updatedAt || '').trim()
-    if (!raw) return '-'
-    const normalized = raw.includes('T') ? raw : raw.replace(' ', 'T')
-    const date = new Date(normalized)
-    if (Number.isNaN(date.getTime())) return raw
-    return t('drive.detail.modifiedValue', {
-      year: date.getFullYear(),
-      month: pad(date.getMonth() + 1),
-      day: pad(date.getDate()),
-      hour: pad(date.getHours()),
-      minute: pad(date.getMinutes())
-    })
+const modifiedLabel = computed(() => {
+  const raw = (detail.value?.updatedAt || '').trim()
+  if (!raw) return '-'
+  const normalized = raw.includes('T') ? raw : raw.replace(' ', 'T')
+  const date = new Date(normalized)
+  if (Number.isNaN(date.getTime())) return raw
+  return t('drive.detail.modifiedValue', {
+    year: date.getFullYear(),
+    month: pad(date.getMonth() + 1),
+    day: pad(date.getDate()),
+    hour: pad(date.getHours()),
+    minute: pad(date.getMinutes())
   })
+})
 
-  const fetchDetail = (spaceFileId: string) => {
-    if (!spaceFileId) {
-      detail.value = null
-      return
-    }
-    loading.value = true
+const fetchDetail = (spaceFileId: string) => {
+  if (!spaceFileId) {
     detail.value = null
-    spaceApi
-      .getSpaceUserFileDetail({ spaceFileId })
-      .then((res) => {
-        if (res.code === 0 && res.data) {
-          detail.value = res.data
-          return
-        }
-        window.$message.error(res.msg)
-        visible.value = false
-      })
-      .catch(() => {
-        visible.value = false
-      })
-      .finally(() => {
-        loading.value = false
-      })
+    return
   }
-
-  const onClose = () => {
-    visible.value = false
-  }
-
-  watch(
-    () => visible.value,
-    (show) => {
-      if (!show) {
-        detail.value = null
-        loading.value = false
+  loading.value = true
+  detail.value = null
+  spaceApi
+    .getSpaceUserFileDetail({ spaceFileId })
+    .then((res) => {
+      if (res.code === 0 && res.data) {
+        detail.value = res.data
         return
       }
-      fetchDetail(props.spaceFileId)
-    }
-  )
+      window.$message.error(res.msg)
+      visible.value = false
+    })
+    .catch(() => {
+      visible.value = false
+    })
+    .finally(() => {
+      loading.value = false
+    })
+}
 
-  watch(
-    () => props.spaceFileId,
-    (spaceFileId) => {
-      if (visible.value) fetchDetail(spaceFileId)
+const onClose = () => {
+  visible.value = false
+}
+
+watch(
+  () => visible.value,
+  (show) => {
+    if (!show) {
+      detail.value = null
+      loading.value = false
+      return
     }
-  )
+    fetchDetail(props.spaceFileId)
+  }
+)
+
+watch(
+  () => props.spaceFileId,
+  (spaceFileId) => {
+    if (visible.value) fetchDetail(spaceFileId)
+  }
+)
 </script>
 
 <style scoped lang="scss">

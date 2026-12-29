@@ -1,0 +1,7 @@
+{
+  // 仅用于 format:vue，沿用项目的脚本格式规则。
+  "extends": ["./biome.json"],
+  "files": {
+    "includes": ["!**/*.{js,jsx,ts,tsx,json}"]
+  }
+}

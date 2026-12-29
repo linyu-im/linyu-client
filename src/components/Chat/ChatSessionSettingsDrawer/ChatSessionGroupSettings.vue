@@ -192,328 +192,326 @@
 </template>
 
 <script setup lang="ts">
-  import { useI18n } from 'vue-i18n'
-  import { groupApi, robotApi } from '@/api'
-  import AddGroupMemberModal from '@/components/Modal/group/AddGroupMemberModal.vue'
-  import EditGroupProfileModal from '@/components/Modal/group/EditGroupProfileModal.vue'
-  import RemoveGroupMemberModal from '@/components/Modal/group/RemoveGroupMemberModal.vue'
-  import SetGroupAdminModal from '@/components/Modal/group/SetGroupAdminModal.vue'
-  import TransferGroupModal from '@/components/Modal/group/TransferGroupModal.vue'
-  import SettingCard from '@/components/Set/SettingCard.vue'
-  import SettingRow from '@/components/Set/SettingRow.vue'
-  import { useChatStore } from '@/stores/chat/chat'
-  import { useMessageDbStore } from '@/stores/message/messageDb'
-  import { useContactsStore } from '@/stores/user/contacts'
-  import { useUserStore } from '@/stores/user/user'
-  import { openChatRecord } from '@/utils/message/chatRecord'
-  import { openGroupNotice } from '@/utils/desktop/groupNotice'
-  import type { GroupInfoResult } from '@/types/api/group'
-  import type { GroupMember } from '@/types/api/groupMember'
-  import type { Robot } from '@/types/api/robot'
+import { useI18n } from 'vue-i18n'
+import { groupApi, robotApi } from '@/api'
+import AddGroupMemberModal from '@/components/Modal/group/AddGroupMemberModal.vue'
+import EditGroupProfileModal from '@/components/Modal/group/EditGroupProfileModal.vue'
+import RemoveGroupMemberModal from '@/components/Modal/group/RemoveGroupMemberModal.vue'
+import SetGroupAdminModal from '@/components/Modal/group/SetGroupAdminModal.vue'
+import TransferGroupModal from '@/components/Modal/group/TransferGroupModal.vue'
+import SettingCard from '@/components/Set/SettingCard.vue'
+import SettingRow from '@/components/Set/SettingRow.vue'
+import { useChatStore } from '@/stores/chat/chat'
+import { useMessageDbStore } from '@/stores/message/messageDb'
+import { useContactsStore } from '@/stores/user/contacts'
+import { useUserStore } from '@/stores/user/user'
+import { openChatRecord } from '@/utils/message/chatRecord'
+import { openGroupNotice } from '@/utils/desktop/groupNotice'
+import type { GroupInfoResult } from '@/types/api/group'
+import type { GroupMember } from '@/types/api/groupMember'
+import type { Robot } from '@/types/api/robot'
 
-  const MEMBER_GRID_COLUMNS = 5
-  const MEMBER_GRID_MAX_ROWS = 2
-  const MEMBER_GRID_MAX_SLOTS = MEMBER_GRID_COLUMNS * MEMBER_GRID_MAX_ROWS
+const MEMBER_GRID_COLUMNS = 5
+const MEMBER_GRID_MAX_ROWS = 2
+const MEMBER_GRID_MAX_SLOTS = MEMBER_GRID_COLUMNS * MEMBER_GRID_MAX_ROWS
 
-  const props = defineProps<{
-    groupInfo: GroupInfoResult | null
-    chatId: string
-    show: boolean
-  }>()
+const props = defineProps<{
+  groupInfo: GroupInfoResult | null
+  chatId: string
+  show: boolean
+}>()
 
-  const emit = defineEmits<{
-    'history-deleted': []
-    'group-dissolved': []
-  }>()
+const emit = defineEmits<{
+  'history-deleted': []
+  'group-dissolved': []
+}>()
 
-  const { t } = useI18n()
-  const dialog = useDialog()
-  const chatStore = useChatStore()
-  const messageDbStore = useMessageDbStore()
-  const contactsStore = useContactsStore()
-  const userStore = useUserStore()
+const { t } = useI18n()
+const dialog = useDialog()
+const chatStore = useChatStore()
+const messageDbStore = useMessageDbStore()
+const contactsStore = useContactsStore()
+const userStore = useUserStore()
 
-  const memberKeyword = ref('')
-  const membersExpanded = ref(false)
-  const showProfileSettings = ref(false)
-  const showAddMember = ref(false)
-  const showRemoveMember = ref(false)
-  const showSetGroupAdmin = ref(false)
-  const showTransferGroup = ref(false)
-  const isGroupAdmin = ref(false)
-  const members = ref<GroupMember[]>([])
-  const robots = ref<Robot[]>([])
+const memberKeyword = ref('')
+const membersExpanded = ref(false)
+const showProfileSettings = ref(false)
+const showAddMember = ref(false)
+const showRemoveMember = ref(false)
+const showSetGroupAdmin = ref(false)
+const showTransferGroup = ref(false)
+const isGroupAdmin = ref(false)
+const members = ref<GroupMember[]>([])
+const robots = ref<Robot[]>([])
 
-  const getMemberDisplayName = (member: GroupMember) => member.groupNickName?.trim() || member.username
+const getMemberDisplayName = (member: GroupMember) => member.groupNickName?.trim() || member.username
 
-  const displayMembers = computed(() => {
-    const keyword = memberKeyword.value.trim().toLowerCase()
-    if (!keyword) return members.value
-    return members.value.filter((item) => getMemberDisplayName(item).toLowerCase().includes(keyword))
-  })
+const displayMembers = computed(() => {
+  const keyword = memberKeyword.value.trim().toLowerCase()
+  if (!keyword) return members.value
+  return members.value.filter((item) => getMemberDisplayName(item).toLowerCase().includes(keyword))
+})
 
-  const actionButtonCount = computed(() => (isGroupAdmin.value ? 2 : 1))
+const actionButtonCount = computed(() => (isGroupAdmin.value ? 2 : 1))
 
-  const hasOverflowMembers = computed(
-    () => displayMembers.value.length + actionButtonCount.value > MEMBER_GRID_MAX_SLOTS
-  )
+const hasOverflowMembers = computed(() => displayMembers.value.length + actionButtonCount.value > MEMBER_GRID_MAX_SLOTS)
 
-  const shouldCollapseMembers = computed(() => !membersExpanded.value && hasOverflowMembers.value)
+const shouldCollapseMembers = computed(() => !membersExpanded.value && hasOverflowMembers.value)
 
-  const visibleMembers = computed(() => {
-    if (!shouldCollapseMembers.value) return displayMembers.value
-    return displayMembers.value.slice(0, MEMBER_GRID_MAX_SLOTS - actionButtonCount.value)
-  })
+const visibleMembers = computed(() => {
+  if (!shouldCollapseMembers.value) return displayMembers.value
+  return displayMembers.value.slice(0, MEMBER_GRID_MAX_SLOTS - actionButtonCount.value)
+})
 
-  const announcementText = computed(() => {
-    const text = props.groupInfo?.info.groupNoticeContent?.trim()
-    if (text) return text
-    return t('message.chatSettings.group.announcementPlaceholder')
-  })
+const announcementText = computed(() => {
+  const text = props.groupInfo?.info.groupNoticeContent?.trim()
+  if (text) return text
+  return t('message.chatSettings.group.announcementPlaceholder')
+})
 
-  const currentUserId = computed(() => userStore.userInfo?.id || userStore.authInfo?.userId || '')
+const currentUserId = computed(() => userStore.userInfo?.id || userStore.authInfo?.userId || '')
 
-  const isGroupOwner = computed(() => {
-    const ownerUserId = props.groupInfo?.info.ownerUserId
-    return !!ownerUserId && ownerUserId === currentUserId.value
-  })
+const isGroupOwner = computed(() => {
+  const ownerUserId = props.groupInfo?.info.ownerUserId
+  return !!ownerUserId && ownerUserId === currentUserId.value
+})
 
-  const currentChat = computed(() => {
-    if (!props.chatId) return null
-    return chatStore.chatList.find((item) => item.id === props.chatId) ?? null
-  })
+const currentChat = computed(() => {
+  if (!props.chatId) return null
+  return chatStore.chatList.find((item) => item.id === props.chatId) ?? null
+})
 
-  const pinChat = computed({
-    get: () => !!currentChat.value?.peerIsTop,
-    set: (value: boolean) => {
-      if (!props.chatId || !currentChat.value) return
-      if (value === !!currentChat.value.peerIsTop) return
-      chatStore.toggleTop(props.chatId, value)
+const pinChat = computed({
+  get: () => !!currentChat.value?.peerIsTop,
+  set: (value: boolean) => {
+    if (!props.chatId || !currentChat.value) return
+    if (value === !!currentChat.value.peerIsTop) return
+    chatStore.toggleTop(props.chatId, value)
+  }
+})
+
+const muteChat = computed({
+  get: () => !!currentChat.value?.peerIsMute,
+  set: (value: boolean) => {
+    if (!props.chatId || !currentChat.value) return
+    if (value === !!currentChat.value.peerIsMute) return
+    chatStore.toggleMute(props.chatId, value)
+  }
+})
+
+const onAddMember = () => {
+  showAddMember.value = true
+}
+
+const onRemoveMember = () => {
+  showRemoveMember.value = true
+}
+
+const onOpenProfileSettings = () => {
+  if (!isGroupOwner.value) return
+  showProfileSettings.value = true
+}
+
+const onToggleMembersExpanded = () => {
+  membersExpanded.value = !membersExpanded.value
+}
+
+const onAddRobot = () => {
+  window.$message.info(t('message.chatSettings.addTodo'))
+}
+
+const onViewHistory = () => {
+  if (!currentChat.value) return
+  openChatRecord(currentChat.value)
+}
+
+const onDeleteHistory = () => {
+  const chat = currentChat.value
+  if (!chat?.sessionId) return
+
+  dialog.warning({
+    title: t('message.chatSettings.deleteHistoryConfirmTitle'),
+    content: t('message.chatSettings.deleteHistoryConfirmContent'),
+    positiveText: t('message.chatSettings.deleteHistoryConfirm'),
+    negativeText: t('message.chatSettings.deleteHistoryCancel'),
+    showIcon: false,
+    positiveButtonProps: { type: 'error' },
+    negativeButtonProps: { ghost: false, size: 'small' },
+    onPositiveClick: () => {
+      messageDbStore.deleteChatHistoryBySession(chat.sessionId).then(() => {
+        emit('history-deleted')
+      })
     }
   })
+}
 
-  const muteChat = computed({
-    get: () => !!currentChat.value?.peerIsMute,
-    set: (value: boolean) => {
-      if (!props.chatId || !currentChat.value) return
-      if (value === !!currentChat.value.peerIsMute) return
-      chatStore.toggleMute(props.chatId, value)
-    }
-  })
+const onTransferGroup = () => {
+  showTransferGroup.value = true
+}
 
-  const onAddMember = () => {
-    showAddMember.value = true
+const onTransferSuccess = () => {
+  fetchMembers()
+  fetchIsAdmin()
+}
+
+const onSetGroupAdmin = () => {
+  showSetGroupAdmin.value = true
+}
+
+const onViewMoreAnnouncement = () => {
+  const groupId = props.groupInfo?.info.id
+  if (!groupId) return
+  openGroupNotice(groupId, props.groupInfo?.info.name || '')
+}
+
+const onLeaveGroup = () => {
+  if (isGroupOwner.value) {
+    onDissolveGroup()
+    return
   }
+  const groupId = props.groupInfo?.info.id
+  if (!groupId) return
 
-  const onRemoveMember = () => {
-    showRemoveMember.value = true
-  }
-
-  const onOpenProfileSettings = () => {
-    if (!isGroupOwner.value) return
-    showProfileSettings.value = true
-  }
-
-  const onToggleMembersExpanded = () => {
-    membersExpanded.value = !membersExpanded.value
-  }
-
-  const onAddRobot = () => {
-    window.$message.info(t('message.chatSettings.addTodo'))
-  }
-
-  const onViewHistory = () => {
-    if (!currentChat.value) return
-    openChatRecord(currentChat.value)
-  }
-
-  const onDeleteHistory = () => {
-    const chat = currentChat.value
-    if (!chat?.sessionId) return
-
-    dialog.warning({
-      title: t('message.chatSettings.deleteHistoryConfirmTitle'),
-      content: t('message.chatSettings.deleteHistoryConfirmContent'),
-      positiveText: t('message.chatSettings.deleteHistoryConfirm'),
-      negativeText: t('message.chatSettings.deleteHistoryCancel'),
-      showIcon: false,
-      positiveButtonProps: { type: 'error' },
-      negativeButtonProps: { ghost: false, size: 'small' },
-      onPositiveClick: () => {
-        messageDbStore.deleteChatHistoryBySession(chat.sessionId).then(() => {
-          emit('history-deleted')
-        })
-      }
-    })
-  }
-
-  const onTransferGroup = () => {
-    showTransferGroup.value = true
-  }
-
-  const onTransferSuccess = () => {
-    fetchMembers()
-    fetchIsAdmin()
-  }
-
-  const onSetGroupAdmin = () => {
-    showSetGroupAdmin.value = true
-  }
-
-  const onViewMoreAnnouncement = () => {
-    const groupId = props.groupInfo?.info.id
-    if (!groupId) return
-    openGroupNotice(groupId, props.groupInfo?.info.name || '')
-  }
-
-  const onLeaveGroup = () => {
-    if (isGroupOwner.value) {
-      onDissolveGroup()
-      return
-    }
-    const groupId = props.groupInfo?.info.id
-    if (!groupId) return
-
-    dialog.warning({
-      title: t('message.chatSettings.group.leaveGroupConfirmTitle'),
-      content: t('message.chatSettings.group.leaveGroupConfirmContent'),
-      positiveText: t('message.chatSettings.group.leaveGroupConfirm'),
-      negativeText: t('message.chatSettings.group.leaveGroupCancel'),
-      showIcon: false,
-      positiveButtonProps: { type: 'error' },
-      negativeButtonProps: { ghost: false, size: 'small' },
-      onPositiveClick: () => {
-        return groupApi.leave({ groupId }).then((res) => {
-          if (res.code === 0) {
-            const sessionId = currentChat.value?.sessionId
-            if (sessionId) {
-              messageDbStore.deleteChatHistoryBySession(sessionId)
-            }
-            chatStore.removeChatLocal(props.chatId)
-            contactsStore.removeGroupLocal(groupId)
-            contactsStore.fetchGroupList()
-            chatStore.refreshList()
-            emit('group-dissolved')
-            return
+  dialog.warning({
+    title: t('message.chatSettings.group.leaveGroupConfirmTitle'),
+    content: t('message.chatSettings.group.leaveGroupConfirmContent'),
+    positiveText: t('message.chatSettings.group.leaveGroupConfirm'),
+    negativeText: t('message.chatSettings.group.leaveGroupCancel'),
+    showIcon: false,
+    positiveButtonProps: { type: 'error' },
+    negativeButtonProps: { ghost: false, size: 'small' },
+    onPositiveClick: () => {
+      return groupApi.leave({ groupId }).then((res) => {
+        if (res.code === 0) {
+          const sessionId = currentChat.value?.sessionId
+          if (sessionId) {
+            messageDbStore.deleteChatHistoryBySession(sessionId)
           }
-          window.$message.error(res.msg)
-          return false
-        })
-      }
-    })
-  }
-
-  const onDissolveGroup = () => {
-    const groupId = props.groupInfo?.info.id
-    if (!groupId) return
-
-    dialog.warning({
-      title: t('message.chatSettings.group.dissolveGroupConfirmTitle'),
-      content: t('message.chatSettings.group.dissolveGroupConfirmContent'),
-      positiveText: t('message.chatSettings.group.dissolveGroupConfirm'),
-      negativeText: t('message.chatSettings.group.dissolveGroupCancel'),
-      showIcon: false,
-      positiveButtonProps: { type: 'error' },
-      negativeButtonProps: { ghost: false, size: 'small' },
-      onPositiveClick: () => {
-        return groupApi.dissolve({ groupId }).then((res) => {
-          if (res.code === 0) {
-            const sessionId = currentChat.value?.sessionId
-            if (sessionId) {
-              messageDbStore.deleteChatHistoryBySession(sessionId)
-            }
-            chatStore.removeChatLocal(props.chatId)
-            contactsStore.removeGroupLocal(groupId)
-            contactsStore.fetchGroupList()
-            chatStore.refreshList()
-            emit('group-dissolved')
-            return
-          }
-          window.$message.error(res.msg)
-          return false
-        })
-      }
-    })
-  }
-
-  const fetchMembers = () => {
-    const groupId = props.groupInfo?.info.id
-    if (!groupId) {
-      members.value = []
-      return
+          chatStore.removeChatLocal(props.chatId)
+          contactsStore.removeGroupLocal(groupId)
+          contactsStore.fetchGroupList()
+          chatStore.refreshList()
+          emit('group-dissolved')
+          return
+        }
+        window.$message.error(res.msg)
+        return false
+      })
     }
+  })
+}
 
-    groupApi.listMembers({ groupId }).then((res) => {
-      if (res.code === 0 && res.data) {
-        members.value = res.data
-      } else {
+const onDissolveGroup = () => {
+  const groupId = props.groupInfo?.info.id
+  if (!groupId) return
+
+  dialog.warning({
+    title: t('message.chatSettings.group.dissolveGroupConfirmTitle'),
+    content: t('message.chatSettings.group.dissolveGroupConfirmContent'),
+    positiveText: t('message.chatSettings.group.dissolveGroupConfirm'),
+    negativeText: t('message.chatSettings.group.dissolveGroupCancel'),
+    showIcon: false,
+    positiveButtonProps: { type: 'error' },
+    negativeButtonProps: { ghost: false, size: 'small' },
+    onPositiveClick: () => {
+      return groupApi.dissolve({ groupId }).then((res) => {
+        if (res.code === 0) {
+          const sessionId = currentChat.value?.sessionId
+          if (sessionId) {
+            messageDbStore.deleteChatHistoryBySession(sessionId)
+          }
+          chatStore.removeChatLocal(props.chatId)
+          contactsStore.removeGroupLocal(groupId)
+          contactsStore.fetchGroupList()
+          chatStore.refreshList()
+          emit('group-dissolved')
+          return
+        }
         window.$message.error(res.msg)
-      }
-    })
+        return false
+      })
+    }
+  })
+}
+
+const fetchMembers = () => {
+  const groupId = props.groupInfo?.info.id
+  if (!groupId) {
+    members.value = []
+    return
   }
 
-  const fetchRobots = () => {
-    robotApi.listRobots().then((res) => {
-      if (res.code === 0 && res.data) {
-        robots.value = res.data
-      } else {
-        window.$message.error(res.msg)
-      }
-    })
-  }
+  groupApi.listMembers({ groupId }).then((res) => {
+    if (res.code === 0 && res.data) {
+      members.value = res.data
+    } else {
+      window.$message.error(res.msg)
+    }
+  })
+}
 
-  const fetchIsAdmin = () => {
-    const groupId = props.groupInfo?.info.id
-    if (!groupId) {
+const fetchRobots = () => {
+  robotApi.listRobots().then((res) => {
+    if (res.code === 0 && res.data) {
+      robots.value = res.data
+    } else {
+      window.$message.error(res.msg)
+    }
+  })
+}
+
+const fetchIsAdmin = () => {
+  const groupId = props.groupInfo?.info.id
+  if (!groupId) {
+    isGroupAdmin.value = false
+    return
+  }
+  groupApi.isAdmin({ groupId }).then((res) => {
+    if (res.code === 0 && res.data !== undefined) {
+      isGroupAdmin.value = res.data
+    } else {
       isGroupAdmin.value = false
-      return
     }
-    groupApi.isAdmin({ groupId }).then((res) => {
-      if (res.code === 0 && res.data !== undefined) {
-        isGroupAdmin.value = res.data
-      } else {
-        isGroupAdmin.value = false
-      }
-    })
-  }
+  })
+}
 
-  watch(
-    () => [props.show, props.groupInfo?.info.id] as const,
-    ([visible, groupId]) => {
-      if (!visible) {
-        memberKeyword.value = ''
-        membersExpanded.value = false
-        showProfileSettings.value = false
-        showAddMember.value = false
-        showRemoveMember.value = false
-        showSetGroupAdmin.value = false
-        showTransferGroup.value = false
-        isGroupAdmin.value = false
-        return
-      }
-      if (!groupId) {
-        members.value = []
-        membersExpanded.value = false
-        showProfileSettings.value = false
-        showAddMember.value = false
-        showRemoveMember.value = false
-        showSetGroupAdmin.value = false
-        showTransferGroup.value = false
-        isGroupAdmin.value = false
-        return
-      }
+watch(
+  () => [props.show, props.groupInfo?.info.id] as const,
+  ([visible, groupId]) => {
+    if (!visible) {
+      memberKeyword.value = ''
       membersExpanded.value = false
       showProfileSettings.value = false
       showAddMember.value = false
       showRemoveMember.value = false
       showSetGroupAdmin.value = false
       showTransferGroup.value = false
-      fetchMembers()
-      fetchRobots()
-      fetchIsAdmin()
-    },
-    { immediate: true }
-  )
+      isGroupAdmin.value = false
+      return
+    }
+    if (!groupId) {
+      members.value = []
+      membersExpanded.value = false
+      showProfileSettings.value = false
+      showAddMember.value = false
+      showRemoveMember.value = false
+      showSetGroupAdmin.value = false
+      showTransferGroup.value = false
+      isGroupAdmin.value = false
+      return
+    }
+    membersExpanded.value = false
+    showProfileSettings.value = false
+    showAddMember.value = false
+    showRemoveMember.value = false
+    showSetGroupAdmin.value = false
+    showTransferGroup.value = false
+    fetchMembers()
+    fetchRobots()
+    fetchIsAdmin()
+  },
+  { immediate: true }
+)
 </script>
 
 <style scoped lang="scss">

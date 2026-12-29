@@ -69,120 +69,120 @@
 </template>
 
 <script setup lang="ts">
-  import { spaceApi } from '@/api'
-  import CloudDriveMoveModal from '@/components/CloudDrive/CloudDriveMoveModal.vue'
-  import { SpaceRootParentId } from '@/constants/space'
-  import { useEscapeOverlay } from '@/composables/useEscapeOverlayStack'
-  import type { CloudShareItem } from '@/types/api/message'
-  import { getFileExtension, getFileIconUrl, getFolderIconUrl } from '@/utils/file/fileIcon'
-  import { useI18n } from 'vue-i18n'
+import { spaceApi } from '@/api'
+import CloudDriveMoveModal from '@/components/CloudDrive/CloudDriveMoveModal.vue'
+import { SpaceRootParentId } from '@/constants/space'
+import { useEscapeOverlay } from '@/composables/useEscapeOverlayStack'
+import type { CloudShareItem } from '@/types/api/message'
+import { getFileExtension, getFileIconUrl, getFolderIconUrl } from '@/utils/file/fileIcon'
+import { useI18n } from 'vue-i18n'
 
-  const visible = defineModel<boolean>('show', { default: false })
+const visible = defineModel<boolean>('show', { default: false })
 
-  const props = withDefaults(
-    defineProps<{
-      files?: CloudShareItem[]
-    }>(),
-    {
-      files: () => []
-    }
-  )
-
-  const { t } = useI18n()
-  const folderIcon = getFolderIconUrl()
-
-  const dirPickerVisible = ref(false)
-  const saving = ref(false)
-  const targetDirId = ref<string>(SpaceRootParentId)
-  const targetDirLabel = ref('')
-
-  useEscapeOverlay(() => {
-    if (dirPickerVisible.value) {
-      dirPickerVisible.value = false
-      return
-    }
-    visible.value = false
-  }, visible)
-
-  const canSave = computed(
-    () => props.files.some((item) => Boolean(item.spaceFileId)) && Boolean(targetDirId.value) && !saving.value
-  )
-
-  const formatSize = (size: number | string) => {
-    const bytes = Number(size)
-    if (!Number.isFinite(bytes) || bytes <= 0) return '0 B'
-    if (bytes < 1024) return `${bytes} B`
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-    if (bytes < 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`
-    return `${(bytes / 1024 / 1024 / 1024).toFixed(1)} GB`
+const props = withDefaults(
+  defineProps<{
+    files?: CloudShareItem[]
+  }>(),
+  {
+    files: () => []
   }
+)
 
-  const resolveItemIconUrl = (item: CloudShareItem) => {
-    if (item.isDir || item.fileType?.toLowerCase() === 'folder') {
-      return getFolderIconUrl()
-    }
-    const ext = (item.fileType || '').trim().toLowerCase()
-    const name = item.shareName || ''
-    const fileName = getFileExtension(name) || !ext ? name : `${name}.${ext}`
-    return getFileIconUrl(fileName)
+const { t } = useI18n()
+const folderIcon = getFolderIconUrl()
+
+const dirPickerVisible = ref(false)
+const saving = ref(false)
+const targetDirId = ref<string>(SpaceRootParentId)
+const targetDirLabel = ref('')
+
+useEscapeOverlay(() => {
+  if (dirPickerVisible.value) {
+    dirPickerVisible.value = false
+    return
   }
+  visible.value = false
+}, visible)
 
-  const resolveItemMeta = (item: CloudShareItem) => {
-    if (item.isDir || item.fileType?.toLowerCase() === 'folder') {
-      return t('drive.files.types.folder')
-    }
-    return formatSize(item.fileSize)
+const canSave = computed(
+  () => props.files.some((item) => Boolean(item.spaceFileId)) && Boolean(targetDirId.value) && !saving.value
+)
+
+const formatSize = (size: number | string) => {
+  const bytes = Number(size)
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B'
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`
+  return `${(bytes / 1024 / 1024 / 1024).toFixed(1)} GB`
+}
+
+const resolveItemIconUrl = (item: CloudShareItem) => {
+  if (item.isDir || item.fileType?.toLowerCase() === 'folder') {
+    return getFolderIconUrl()
   }
+  const ext = (item.fileType || '').trim().toLowerCase()
+  const name = item.shareName || ''
+  const fileName = getFileExtension(name) || !ext ? name : `${name}.${ext}`
+  return getFileIconUrl(fileName)
+}
 
-  const resetState = () => {
-    targetDirId.value = SpaceRootParentId
-    targetDirLabel.value = t('drive.path.allFiles')
-    saving.value = false
+const resolveItemMeta = (item: CloudShareItem) => {
+  if (item.isDir || item.fileType?.toLowerCase() === 'folder') {
+    return t('drive.files.types.folder')
   }
+  return formatSize(item.fileSize)
+}
 
-  const onClose = () => {
-    visible.value = false
-  }
+const resetState = () => {
+  targetDirId.value = SpaceRootParentId
+  targetDirLabel.value = t('drive.path.allFiles')
+  saving.value = false
+}
 
-  const onDirSelected = (dirId: string, dirName: string) => {
-    targetDirId.value = dirId || SpaceRootParentId
-    targetDirLabel.value = dirName || t('drive.path.allFiles')
-  }
+const onClose = () => {
+  visible.value = false
+}
 
-  const onSave = () => {
-    if (!canSave.value) return
-    const spaceFileIds = props.files.map((item) => item.spaceFileId).filter(Boolean)
-    if (spaceFileIds.length === 0) return
+const onDirSelected = (dirId: string, dirName: string) => {
+  targetDirId.value = dirId || SpaceRootParentId
+  targetDirLabel.value = dirName || t('drive.path.allFiles')
+}
 
-    saving.value = true
-    spaceApi
-      .transferSpaceUserFile({
-        spaceFileIds,
-        targetDirId: targetDirId.value
-      })
-      .then((res) => {
-        if (res.code === 0) {
-          window.$message.success(t('message.cloudShare.saveSuccess'))
-          visible.value = false
-          return
-        }
-        window.$message.error(res.msg)
-      })
-      .finally(() => {
-        saving.value = false
-      })
-  }
+const onSave = () => {
+  if (!canSave.value) return
+  const spaceFileIds = props.files.map((item) => item.spaceFileId).filter(Boolean)
+  if (spaceFileIds.length === 0) return
 
-  watch(
-    () => visible.value,
-    (show) => {
-      if (show) {
-        resetState()
+  saving.value = true
+  spaceApi
+    .transferSpaceUserFile({
+      spaceFileIds,
+      targetDirId: targetDirId.value
+    })
+    .then((res) => {
+      if (res.code === 0) {
+        window.$message.success(t('message.cloudShare.saveSuccess'))
+        visible.value = false
         return
       }
-      dirPickerVisible.value = false
+      window.$message.error(res.msg)
+    })
+    .finally(() => {
+      saving.value = false
+    })
+}
+
+watch(
+  () => visible.value,
+  (show) => {
+    if (show) {
+      resetState()
+      return
     }
-  )
+    dirPickerVisible.value = false
+  }
+)
 </script>
 
 <style scoped lang="scss">

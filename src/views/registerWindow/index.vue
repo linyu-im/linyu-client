@@ -254,284 +254,279 @@
 </template>
 
 <script setup lang="ts">
-  import SvgIconButton from '@/components/SvgIconButton.vue'
-  import { registerApi } from '@/api'
-  import { PRIVACY_POLICY_URL, TERMS_OF_SERVICE_URL } from '@/constants/network'
-  import {
-    backToLoginWindow,
-    closeCurrentWindow,
-    minimizeCurrentWindow,
-    ShowCurrentWindow
-  } from '@/utils/desktop/window'
-  import { openUrl } from '@/utils/desktop/open'
-  import { writeText } from '@tauri-apps/plugin-clipboard-manager'
-  import { useI18n } from 'vue-i18n'
+import SvgIconButton from '@/components/SvgIconButton.vue'
+import { registerApi } from '@/api'
+import { PRIVACY_POLICY_URL, TERMS_OF_SERVICE_URL } from '@/constants/network'
+import { backToLoginWindow, closeCurrentWindow, minimizeCurrentWindow, ShowCurrentWindow } from '@/utils/desktop/window'
+import { openUrl } from '@/utils/desktop/open'
+import { writeText } from '@tauri-apps/plugin-clipboard-manager'
+import { useI18n } from 'vue-i18n'
 
-  const { t } = useI18n()
+const { t } = useI18n()
 
-  const step = ref<'form' | 'success'>('form')
-  const successAccount = ref('')
+const step = ref<'form' | 'success'>('form')
+const successAccount = ref('')
 
-  const form = ref({
-    account: '',
-    email: '',
-    code: '',
-    password: '',
-    confirmPassword: ''
-  })
-  const termsChecked = ref(false)
-  const codeCountdown = ref(0)
-  const accountError = ref('')
-  const accountChecking = ref(false)
-  const sendingCode = ref(false)
-  const registering = ref(false)
-  let codeTimer: ReturnType<typeof setInterval> | null = null
-  let accountCheckSeq = 0
+const form = ref({
+  account: '',
+  email: '',
+  code: '',
+  password: '',
+  confirmPassword: ''
+})
+const termsChecked = ref(false)
+const codeCountdown = ref(0)
+const accountError = ref('')
+const accountChecking = ref(false)
+const sendingCode = ref(false)
+const registering = ref(false)
+let codeTimer: ReturnType<typeof setInterval> | null = null
+let accountCheckSeq = 0
 
-  const onOpenTerms = () => {
-    void openUrl(TERMS_OF_SERVICE_URL)
+const onOpenTerms = () => {
+  void openUrl(TERMS_OF_SERVICE_URL)
+}
+
+const onOpenPrivacy = () => {
+  void openUrl(PRIVACY_POLICY_URL)
+}
+
+const features = [
+  {
+    image: '/register-logo-mian-1.png',
+    titleHighlightKey: 'register.features.secure.titleHighlight',
+    titleRestKey: 'register.features.secure.titleRest',
+    descKey: 'register.features.secure.desc'
+  },
+  {
+    image: '/register-logo-mian-2.png',
+    titleHighlightKey: 'register.features.efficient.titleHighlight',
+    titleRestKey: 'register.features.efficient.titleRest',
+    descKey: 'register.features.efficient.desc'
+  },
+  {
+    image: '/register-logo-mian-3.png',
+    titleHighlightKey: 'register.features.simple.titleHighlight',
+    titleRestKey: 'register.features.simple.titleRest',
+    descKey: 'register.features.simple.desc'
   }
+]
 
-  const onOpenPrivacy = () => {
-    void openUrl(PRIVACY_POLICY_URL)
+const onlyAllowCode = (value: string) => /^\d*$/.test(value)
+
+const onlyAllowAccount = (value: string) => /^[a-zA-Z0-9_-]*$/.test(value)
+
+const isValidEmail = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+
+/** 4-20 位，字母开头，仅字母数字下划线中划线 */
+const isValidAccount = (account: string) => /^[a-zA-Z][a-zA-Z0-9_-]{3,19}$/.test(account)
+
+const accountStatus = computed(() => (accountError.value ? 'error' : undefined))
+
+const accountCheckDisabled = computed(() => !form.value.account.trim() || accountChecking.value)
+
+const sendCodeDisabled = computed(() => !form.value.email.trim() || codeCountdown.value > 0 || sendingCode.value)
+
+const sendCodeText = computed(() => {
+  if (codeCountdown.value > 0) {
+    return t('register.form.resendCode', { seconds: codeCountdown.value })
   }
+  return t('register.form.sendCode')
+})
 
-  const features = [
-    {
-      image: '/register-logo-mian-1.png',
-      titleHighlightKey: 'register.features.secure.titleHighlight',
-      titleRestKey: 'register.features.secure.titleRest',
-      descKey: 'register.features.secure.desc'
-    },
-    {
-      image: '/register-logo-mian-2.png',
-      titleHighlightKey: 'register.features.efficient.titleHighlight',
-      titleRestKey: 'register.features.efficient.titleRest',
-      descKey: 'register.features.efficient.desc'
-    },
-    {
-      image: '/register-logo-mian-3.png',
-      titleHighlightKey: 'register.features.simple.titleHighlight',
-      titleRestKey: 'register.features.simple.titleRest',
-      descKey: 'register.features.simple.desc'
+const submitDisabled = computed(() => {
+  return (
+    !form.value.account.trim() ||
+    !form.value.email.trim() ||
+    !form.value.code.trim() ||
+    !form.value.password ||
+    !form.value.confirmPassword ||
+    !termsChecked.value ||
+    !!accountError.value ||
+    accountChecking.value ||
+    registering.value
+  )
+})
+
+const isValidPassword = (password: string) => {
+  if (password.length < 8 || password.length > 20) return false
+  const hasLetter = /[a-zA-Z]/.test(password)
+  const hasNumber = /\d/.test(password)
+  const hasSpecial = /[^a-zA-Z0-9]/.test(password)
+  return hasLetter && hasNumber && hasSpecial
+}
+
+const clearCodeTimer = () => {
+  if (codeTimer) {
+    clearInterval(codeTimer)
+    codeTimer = null
+  }
+}
+
+const startCodeCountdown = () => {
+  clearCodeTimer()
+  codeCountdown.value = 60
+  codeTimer = setInterval(() => {
+    if (codeCountdown.value <= 1) {
+      codeCountdown.value = 0
+      clearCodeTimer()
+      return
     }
-  ]
+    codeCountdown.value -= 1
+  }, 1000)
+}
 
-  const onlyAllowCode = (value: string) => /^\d*$/.test(value)
-
-  const onlyAllowAccount = (value: string) => /^[a-zA-Z0-9_-]*$/.test(value)
-
-  const isValidEmail = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
-
-  /** 4-20 位，字母开头，仅字母数字下划线中划线 */
-  const isValidAccount = (account: string) => /^[a-zA-Z][a-zA-Z0-9_-]{3,19}$/.test(account)
-
-  const accountStatus = computed(() => (accountError.value ? 'error' : undefined))
-
-  const accountCheckDisabled = computed(() => !form.value.account.trim() || accountChecking.value)
-
-  const sendCodeDisabled = computed(() => !form.value.email.trim() || codeCountdown.value > 0 || sendingCode.value)
-
-  const sendCodeText = computed(() => {
-    if (codeCountdown.value > 0) {
-      return t('register.form.resendCode', { seconds: codeCountdown.value })
-    }
-    return t('register.form.sendCode')
-  })
-
-  const submitDisabled = computed(() => {
-    return (
-      !form.value.account.trim() ||
-      !form.value.email.trim() ||
-      !form.value.code.trim() ||
-      !form.value.password ||
-      !form.value.confirmPassword ||
-      !termsChecked.value ||
-      !!accountError.value ||
-      accountChecking.value ||
-      registering.value
-    )
-  })
-
-  const isValidPassword = (password: string) => {
-    if (password.length < 8 || password.length > 20) return false
-    const hasLetter = /[a-zA-Z]/.test(password)
-    const hasNumber = /\d/.test(password)
-    const hasSpecial = /[^a-zA-Z0-9]/.test(password)
-    return hasLetter && hasNumber && hasSpecial
+const onCheckAccount = () => {
+  if (accountCheckDisabled.value) return
+  const account = form.value.account.trim()
+  accountError.value = ''
+  if (!isValidAccount(account)) {
+    accountError.value = t('register.form.accountInvalid')
+    return
   }
-
-  const clearCodeTimer = () => {
-    if (codeTimer) {
-      clearInterval(codeTimer)
-      codeTimer = null
-    }
-  }
-
-  const startCodeCountdown = () => {
-    clearCodeTimer()
-    codeCountdown.value = 60
-    codeTimer = setInterval(() => {
-      if (codeCountdown.value <= 1) {
-        codeCountdown.value = 0
-        clearCodeTimer()
+  const seq = ++accountCheckSeq
+  accountChecking.value = true
+  registerApi
+    .checkAccount({ account })
+    .then((res) => {
+      if (seq !== accountCheckSeq) return
+      if (res.code !== 0) {
+        window.$message.error(res.msg)
         return
       }
-      codeCountdown.value -= 1
-    }, 1000)
-  }
-
-  const onCheckAccount = () => {
-    if (accountCheckDisabled.value) return
-    const account = form.value.account.trim()
-    accountError.value = ''
-    if (!isValidAccount(account)) {
-      accountError.value = t('register.form.accountInvalid')
-      return
-    }
-    const seq = ++accountCheckSeq
-    accountChecking.value = true
-    registerApi
-      .checkAccount({ account })
-      .then((res) => {
-        if (seq !== accountCheckSeq) return
-        if (res.code !== 0) {
-          window.$message.error(res.msg)
-          return
-        }
-        // data 为 true 表示账号已被使用
-        if (res.data === true) {
-          accountError.value = t('register.form.accountTaken')
-          return
-        }
-        window.$message.success(t('register.form.accountAvailable'))
-      })
-      .finally(() => {
-        if (seq === accountCheckSeq) {
-          accountChecking.value = false
-        }
-      })
-  }
-
-  watch(
-    () => form.value.account,
-    () => {
-      accountError.value = ''
-      accountCheckSeq += 1
-      accountChecking.value = false
-    }
-  )
-
-  const onSendCode = () => {
-    if (sendCodeDisabled.value) return
-    const email = form.value.email.trim()
-    if (!isValidEmail(email)) {
-      window.$message.error(t('register.form.emailInvalid'))
-      return
-    }
-    sendingCode.value = true
-    registerApi
-      .sendEmailCode({ email })
-      .then((res) => {
-        if (res.code === 0) {
-          startCodeCountdown()
-          window.$message.success(t('register.form.sendCodeSuccess'))
-          return
-        }
-        window.$message.error(res.msg)
-      })
-      .finally(() => {
-        sendingCode.value = false
-      })
-  }
-
-  const onSubmit = () => {
-    if (submitDisabled.value) return
-    const account = form.value.account.trim()
-    const email = form.value.email.trim()
-    const code = form.value.code.trim()
-    const password = form.value.password
-    const confirmPassword = form.value.confirmPassword
-
-    if (!isValidAccount(account)) {
-      accountError.value = t('register.form.accountInvalid')
-      return
-    }
-    if (!isValidEmail(email)) {
-      window.$message.error(t('register.form.emailInvalid'))
-      return
-    }
-    if (!isValidPassword(password)) {
-      window.$message.error(t('register.form.passwordInvalid'))
-      return
-    }
-    if (password !== confirmPassword) {
-      window.$message.error(t('register.form.passwordMismatch'))
-      return
-    }
-
-    registering.value = true
-    registerApi
-      .checkAccount({ account })
-      .then((checkRes) => {
-        if (checkRes.code !== 0) {
-          window.$message.error(checkRes.msg)
-          return null
-        }
-        if (checkRes.data === true) {
-          accountError.value = t('register.form.accountTaken')
-          return null
-        }
-        return registerApi.registerEmail({
-          email,
-          code,
-          account,
-          password,
-          confirmPassword
-        })
-      })
-      .then((res) => {
-        if (!res) return
-        if (res.code === 0) {
-          successAccount.value = account
-          step.value = 'success'
-          return
-        }
-        window.$message.error(res.msg)
-      })
-      .finally(() => {
-        registering.value = false
-      })
-  }
-
-  const onCopyAccount = () => {
-    if (!successAccount.value) return
-    writeText(successAccount.value)
-      .then(() => {
-        window.$message.success(t('register.success.copySuccess'))
-      })
-      .catch(() => {
-        window.$message.error(t('register.success.copyFailed'))
-      })
-  }
-
-  const onStartExperience = () => {
-    void backToLoginWindow()
-  }
-
-  const onGoLogin = () => {
-    void backToLoginWindow()
-  }
-
-  onMounted(() => {
-    nextTick(() => {
-      ShowCurrentWindow()
+      // data 为 true 表示账号已被使用
+      if (res.data === true) {
+        accountError.value = t('register.form.accountTaken')
+        return
+      }
+      window.$message.success(t('register.form.accountAvailable'))
     })
-  })
+    .finally(() => {
+      if (seq === accountCheckSeq) {
+        accountChecking.value = false
+      }
+    })
+}
 
-  onUnmounted(() => {
-    clearCodeTimer()
+watch(
+  () => form.value.account,
+  () => {
+    accountError.value = ''
+    accountCheckSeq += 1
+    accountChecking.value = false
+  }
+)
+
+const onSendCode = () => {
+  if (sendCodeDisabled.value) return
+  const email = form.value.email.trim()
+  if (!isValidEmail(email)) {
+    window.$message.error(t('register.form.emailInvalid'))
+    return
+  }
+  sendingCode.value = true
+  registerApi
+    .sendEmailCode({ email })
+    .then((res) => {
+      if (res.code === 0) {
+        startCodeCountdown()
+        window.$message.success(t('register.form.sendCodeSuccess'))
+        return
+      }
+      window.$message.error(res.msg)
+    })
+    .finally(() => {
+      sendingCode.value = false
+    })
+}
+
+const onSubmit = () => {
+  if (submitDisabled.value) return
+  const account = form.value.account.trim()
+  const email = form.value.email.trim()
+  const code = form.value.code.trim()
+  const password = form.value.password
+  const confirmPassword = form.value.confirmPassword
+
+  if (!isValidAccount(account)) {
+    accountError.value = t('register.form.accountInvalid')
+    return
+  }
+  if (!isValidEmail(email)) {
+    window.$message.error(t('register.form.emailInvalid'))
+    return
+  }
+  if (!isValidPassword(password)) {
+    window.$message.error(t('register.form.passwordInvalid'))
+    return
+  }
+  if (password !== confirmPassword) {
+    window.$message.error(t('register.form.passwordMismatch'))
+    return
+  }
+
+  registering.value = true
+  registerApi
+    .checkAccount({ account })
+    .then((checkRes) => {
+      if (checkRes.code !== 0) {
+        window.$message.error(checkRes.msg)
+        return null
+      }
+      if (checkRes.data === true) {
+        accountError.value = t('register.form.accountTaken')
+        return null
+      }
+      return registerApi.registerEmail({
+        email,
+        code,
+        account,
+        password,
+        confirmPassword
+      })
+    })
+    .then((res) => {
+      if (!res) return
+      if (res.code === 0) {
+        successAccount.value = account
+        step.value = 'success'
+        return
+      }
+      window.$message.error(res.msg)
+    })
+    .finally(() => {
+      registering.value = false
+    })
+}
+
+const onCopyAccount = () => {
+  if (!successAccount.value) return
+  writeText(successAccount.value)
+    .then(() => {
+      window.$message.success(t('register.success.copySuccess'))
+    })
+    .catch(() => {
+      window.$message.error(t('register.success.copyFailed'))
+    })
+}
+
+const onStartExperience = () => {
+  void backToLoginWindow()
+}
+
+const onGoLogin = () => {
+  void backToLoginWindow()
+}
+
+onMounted(() => {
+  nextTick(() => {
+    ShowCurrentWindow()
   })
+})
+
+onUnmounted(() => {
+  clearCodeTimer()
+})
 </script>
 
 <style scoped lang="scss">

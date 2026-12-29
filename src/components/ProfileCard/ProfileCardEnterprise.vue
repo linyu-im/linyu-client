@@ -43,17 +43,17 @@
 </template>
 
 <script setup lang="ts">
-  import type { EnterprisInfo } from '@/types/api/enterprise'
-  import { useI18n } from 'vue-i18n'
+import type { EnterprisInfo } from '@/types/api/enterprise'
+import { useI18n } from 'vue-i18n'
 
-  const props = defineProps<{
-    id: string
-    enterpriseInfo: EnterprisInfo | null
-  }>()
+const props = defineProps<{
+  id: string
+  enterpriseInfo: EnterprisInfo | null
+}>()
 
-  const { t } = useI18n()
+const { t } = useI18n()
 
-  const enterpriseDescribe = computed(() => props.enterpriseInfo?.describe?.trim() ?? '')
+const enterpriseDescribe = computed(() => props.enterpriseInfo?.describe?.trim() ?? '')
 </script>
 
 <style scoped lang="scss">

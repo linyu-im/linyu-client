@@ -69,168 +69,168 @@
 </template>
 
 <script setup lang="ts">
-  import { useI18n } from 'vue-i18n'
-  import { contactsApi, robotApi } from '@/api'
-  import { SceneType } from '@/constants/common'
-  import SettingCard from '@/components/Set/SettingCard.vue'
-  import SettingRow from '@/components/Set/SettingRow.vue'
-  import { useChatStore } from '@/stores/chat/chat'
-  import { useMessageDbStore } from '@/stores/message/messageDb'
-  import { useForwardMessageModal } from '@/composables/useForwardMessageModal'
-  import { useContactsStore } from '@/stores/user/contacts'
-  import type { Message } from '@/types/api/message'
-  import type { Robot } from '@/types/api/robot'
-  import type { User } from '@/types/api/user'
-  import { openChatRecord } from '@/utils/message/chatRecord'
+import { useI18n } from 'vue-i18n'
+import { contactsApi, robotApi } from '@/api'
+import { SceneType } from '@/constants/common'
+import SettingCard from '@/components/Set/SettingCard.vue'
+import SettingRow from '@/components/Set/SettingRow.vue'
+import { useChatStore } from '@/stores/chat/chat'
+import { useMessageDbStore } from '@/stores/message/messageDb'
+import { useForwardMessageModal } from '@/composables/useForwardMessageModal'
+import { useContactsStore } from '@/stores/user/contacts'
+import type { Message } from '@/types/api/message'
+import type { Robot } from '@/types/api/robot'
+import type { User } from '@/types/api/user'
+import { openChatRecord } from '@/utils/message/chatRecord'
 
-  const props = defineProps<{
-    userInfo: User | null
-    chatId: string
-    show: boolean
-  }>()
+const props = defineProps<{
+  userInfo: User | null
+  chatId: string
+  show: boolean
+}>()
 
-  const emit = defineEmits<{
-    'history-deleted': []
-    'friend-deleted': []
-  }>()
+const emit = defineEmits<{
+  'history-deleted': []
+  'friend-deleted': []
+}>()
 
-  const { t } = useI18n()
-  const dialog = useDialog()
-  const chatStore = useChatStore()
-  const messageDbStore = useMessageDbStore()
-  const { openForwardMessageModal } = useForwardMessageModal()
-  const contactsStore = useContactsStore()
+const { t } = useI18n()
+const dialog = useDialog()
+const chatStore = useChatStore()
+const messageDbStore = useMessageDbStore()
+const { openForwardMessageModal } = useForwardMessageModal()
+const contactsStore = useContactsStore()
 
-  const robots = ref<Robot[]>([])
+const robots = ref<Robot[]>([])
 
-  const shareMessage = computed<Message | null>(() => {
-    if (!props.userInfo) return null
-    return {
-      id: `share-${props.userInfo.id}`,
-      sessionId: '',
-      fromId: props.userInfo.id,
-      toId: '',
-      msgType: 'ecard',
-      content: {
-        userId: props.userInfo.id,
-        userName: props.userInfo.username
-      },
-      isShowTime: false,
-      sceneType: SceneType.User,
-      createdAt: '',
-      updatedAt: ''
-    }
-  })
-
-  const onShare = () => {
-    if (!shareMessage.value) return
-    openForwardMessageModal(shareMessage.value)
-  }
-
-  const onAddRobot = () => {
-    window.$message.info(t('message.chatSettings.addTodo'))
-  }
-
-  const onViewHistory = () => {
-    if (!currentChat.value) return
-    openChatRecord(currentChat.value)
-  }
-
-  const onDeleteHistory = () => {
-    const chat = currentChat.value
-    if (!chat?.sessionId) return
-
-    dialog.warning({
-      title: t('message.chatSettings.deleteHistoryConfirmTitle'),
-      content: t('message.chatSettings.deleteHistoryConfirmContent'),
-      positiveText: t('message.chatSettings.deleteHistoryConfirm'),
-      negativeText: t('message.chatSettings.deleteHistoryCancel'),
-      showIcon: false,
-      positiveButtonProps: { type: 'error' },
-      negativeButtonProps: { ghost: false, size: 'small' },
-      onPositiveClick: () => {
-        messageDbStore.deleteChatHistoryBySession(chat.sessionId).then(() => {
-          emit('history-deleted')
-        })
-      }
-    })
-  }
-
-  const onDeleteFriend = () => {
-    const userId = props.userInfo?.id
-    if (!userId) return
-
-    dialog.warning({
-      title: t('message.chatSettings.deleteFriendConfirmTitle'),
-      content: t('message.chatSettings.deleteFriendConfirmContent'),
-      positiveText: t('message.chatSettings.deleteFriendConfirm'),
-      negativeText: t('message.chatSettings.deleteFriendCancel'),
-      showIcon: false,
-      positiveButtonProps: { type: 'error' },
-      negativeButtonProps: { ghost: false, size: 'small' },
-      onPositiveClick: () => {
-        return contactsApi.deleteFriend({ userId }).then((res) => {
-          if (res.code === 0) {
-            const sessionId = currentChat.value?.sessionId
-            if (sessionId) {
-              messageDbStore.deleteChatHistoryBySession(sessionId)
-            }
-            chatStore.removeChatLocal(props.chatId)
-            contactsStore.removeFriendLocal(userId)
-            contactsStore.fetchFriendList()
-            chatStore.refreshList()
-            emit('friend-deleted')
-            return
-          }
-          window.$message.error(res.msg)
-          return false
-        })
-      }
-    })
-  }
-
-  const currentChat = computed(() => {
-    if (!props.chatId) return null
-    return chatStore.chatList.find((item) => item.id === props.chatId) ?? null
-  })
-
-  const pinChat = computed({
-    get: () => !!currentChat.value?.peerIsTop,
-    set: (value: boolean) => {
-      if (!props.chatId || !currentChat.value) return
-      if (value === !!currentChat.value.peerIsTop) return
-      chatStore.toggleTop(props.chatId, value)
-    }
-  })
-
-  const muteChat = computed({
-    get: () => !!currentChat.value?.peerIsMute,
-    set: (value: boolean) => {
-      if (!props.chatId || !currentChat.value) return
-      if (value === !!currentChat.value.peerIsMute) return
-      chatStore.toggleMute(props.chatId, value)
-    }
-  })
-
-  const fetchRobots = () => {
-    robotApi.listRobots().then((res) => {
-      if (res.code === 0 && res.data) {
-        robots.value = res.data
-      } else {
-        window.$message.error(res.msg)
-      }
-    })
-  }
-
-  watch(
-    () => props.show,
-    (visible) => {
-      if (visible) {
-        fetchRobots()
-      }
+const shareMessage = computed<Message | null>(() => {
+  if (!props.userInfo) return null
+  return {
+    id: `share-${props.userInfo.id}`,
+    sessionId: '',
+    fromId: props.userInfo.id,
+    toId: '',
+    msgType: 'ecard',
+    content: {
+      userId: props.userInfo.id,
+      userName: props.userInfo.username
     },
-    { immediate: true }
-  )
+    isShowTime: false,
+    sceneType: SceneType.User,
+    createdAt: '',
+    updatedAt: ''
+  }
+})
+
+const onShare = () => {
+  if (!shareMessage.value) return
+  openForwardMessageModal(shareMessage.value)
+}
+
+const onAddRobot = () => {
+  window.$message.info(t('message.chatSettings.addTodo'))
+}
+
+const onViewHistory = () => {
+  if (!currentChat.value) return
+  openChatRecord(currentChat.value)
+}
+
+const onDeleteHistory = () => {
+  const chat = currentChat.value
+  if (!chat?.sessionId) return
+
+  dialog.warning({
+    title: t('message.chatSettings.deleteHistoryConfirmTitle'),
+    content: t('message.chatSettings.deleteHistoryConfirmContent'),
+    positiveText: t('message.chatSettings.deleteHistoryConfirm'),
+    negativeText: t('message.chatSettings.deleteHistoryCancel'),
+    showIcon: false,
+    positiveButtonProps: { type: 'error' },
+    negativeButtonProps: { ghost: false, size: 'small' },
+    onPositiveClick: () => {
+      messageDbStore.deleteChatHistoryBySession(chat.sessionId).then(() => {
+        emit('history-deleted')
+      })
+    }
+  })
+}
+
+const onDeleteFriend = () => {
+  const userId = props.userInfo?.id
+  if (!userId) return
+
+  dialog.warning({
+    title: t('message.chatSettings.deleteFriendConfirmTitle'),
+    content: t('message.chatSettings.deleteFriendConfirmContent'),
+    positiveText: t('message.chatSettings.deleteFriendConfirm'),
+    negativeText: t('message.chatSettings.deleteFriendCancel'),
+    showIcon: false,
+    positiveButtonProps: { type: 'error' },
+    negativeButtonProps: { ghost: false, size: 'small' },
+    onPositiveClick: () => {
+      return contactsApi.deleteFriend({ userId }).then((res) => {
+        if (res.code === 0) {
+          const sessionId = currentChat.value?.sessionId
+          if (sessionId) {
+            messageDbStore.deleteChatHistoryBySession(sessionId)
+          }
+          chatStore.removeChatLocal(props.chatId)
+          contactsStore.removeFriendLocal(userId)
+          contactsStore.fetchFriendList()
+          chatStore.refreshList()
+          emit('friend-deleted')
+          return
+        }
+        window.$message.error(res.msg)
+        return false
+      })
+    }
+  })
+}
+
+const currentChat = computed(() => {
+  if (!props.chatId) return null
+  return chatStore.chatList.find((item) => item.id === props.chatId) ?? null
+})
+
+const pinChat = computed({
+  get: () => !!currentChat.value?.peerIsTop,
+  set: (value: boolean) => {
+    if (!props.chatId || !currentChat.value) return
+    if (value === !!currentChat.value.peerIsTop) return
+    chatStore.toggleTop(props.chatId, value)
+  }
+})
+
+const muteChat = computed({
+  get: () => !!currentChat.value?.peerIsMute,
+  set: (value: boolean) => {
+    if (!props.chatId || !currentChat.value) return
+    if (value === !!currentChat.value.peerIsMute) return
+    chatStore.toggleMute(props.chatId, value)
+  }
+})
+
+const fetchRobots = () => {
+  robotApi.listRobots().then((res) => {
+    if (res.code === 0 && res.data) {
+      robots.value = res.data
+    } else {
+      window.$message.error(res.msg)
+    }
+  })
+}
+
+watch(
+  () => props.show,
+  (visible) => {
+    if (visible) {
+      fetchRobots()
+    }
+  },
+  { immediate: true }
+)
 </script>
 
 <style scoped lang="scss">

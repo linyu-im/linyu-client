@@ -154,327 +154,327 @@
 </template>
 
 <script setup lang="ts">
-  import { save } from '@tauri-apps/plugin-dialog'
-  import { writeFile } from '@tauri-apps/plugin-fs'
-  import { useI18n } from 'vue-i18n'
-  import { useImgViewerStore } from '@/stores/viewer/imgViewer'
-  import {
-    hideCurrentWindow,
-    minimizeCurrentWindow,
-    restoreOrMaximizeCurrentWindow,
-    ShowCurrentWindow
-  } from '@/utils/desktop/window'
+import { save } from '@tauri-apps/plugin-dialog'
+import { writeFile } from '@tauri-apps/plugin-fs'
+import { useI18n } from 'vue-i18n'
+import { useImgViewerStore } from '@/stores/viewer/imgViewer'
+import {
+  hideCurrentWindow,
+  minimizeCurrentWindow,
+  restoreOrMaximizeCurrentWindow,
+  ShowCurrentWindow
+} from '@/utils/desktop/window'
 
-  const { t } = useI18n()
-  const imgViewerStore = useImgViewerStore()
-  const isMaximized = ref(false)
+const { t } = useI18n()
+const imgViewerStore = useImgViewerStore()
+const isMaximized = ref(false)
 
-  const MIN_SCALE = 0.1
-  const MAX_SCALE = 5
-  const SCALE_STEP = 0.25
+const MIN_SCALE = 0.1
+const MAX_SCALE = 5
+const SCALE_STEP = 0.25
 
-  const scale = ref(1)
-  const rotation = ref(0)
-  const offsetX = ref(0)
-  const offsetY = ref(0)
-  const saving = ref(false)
-  const isDragging = ref(false)
-  const disableTransition = ref(false)
-  const imageReady = ref(false)
-  const stageRef = ref<HTMLElement | null>(null)
-  const imageRef = ref<HTMLImageElement | null>(null)
-  const layoutVersion = ref(0)
+const scale = ref(1)
+const rotation = ref(0)
+const offsetX = ref(0)
+const offsetY = ref(0)
+const saving = ref(false)
+const isDragging = ref(false)
+const disableTransition = ref(false)
+const imageReady = ref(false)
+const stageRef = ref<HTMLElement | null>(null)
+const imageRef = ref<HTMLImageElement | null>(null)
+const layoutVersion = ref(0)
 
-  let dragStartX = 0
-  let dragStartY = 0
-  let dragOriginX = 0
-  let dragOriginY = 0
-  let resizeObserver: ResizeObserver | null = null
+let dragStartX = 0
+let dragStartY = 0
+let dragOriginX = 0
+let dragOriginY = 0
+let resizeObserver: ResizeObserver | null = null
 
-  interface PanBounds {
-    canPan: boolean
-    minX: number
-    maxX: number
-    minY: number
-    maxY: number
+interface PanBounds {
+  canPan: boolean
+  minX: number
+  maxX: number
+  minY: number
+  maxY: number
+}
+
+const currentImage = computed(() => imgViewerStore.images[imgViewerStore.currentIndex])
+const imageKey = computed(() => `${imgViewerStore.currentIndex}:${currentImage.value?.url ?? ''}`)
+const canGoPrev = computed(() => imgViewerStore.currentIndex > 0)
+const canGoNext = computed(() => imgViewerStore.currentIndex < imgViewerStore.images.length - 1)
+const scalePercent = computed(() => Math.round(scale.value * 100))
+
+const closeViewer = () => {
+  imageReady.value = false
+  imgViewerStore.reset()
+  hideCurrentWindow()
+}
+
+const getPanBounds = (): PanBounds => {
+  const stage = stageRef.value
+  const image = imageRef.value
+  if (!stage || !image) {
+    return { canPan: false, minX: 0, maxX: 0, minY: 0, maxY: 0 }
   }
 
-  const currentImage = computed(() => imgViewerStore.images[imgViewerStore.currentIndex])
-  const imageKey = computed(() => `${imgViewerStore.currentIndex}:${currentImage.value?.url ?? ''}`)
-  const canGoPrev = computed(() => imgViewerStore.currentIndex > 0)
-  const canGoNext = computed(() => imgViewerStore.currentIndex < imgViewerStore.images.length - 1)
-  const scalePercent = computed(() => Math.round(scale.value * 100))
-
-  const closeViewer = () => {
-    imageReady.value = false
-    imgViewerStore.reset()
-    hideCurrentWindow()
+  const fitWidth = image.offsetWidth
+  const fitHeight = image.offsetHeight
+  if (!fitWidth || !fitHeight) {
+    return { canPan: false, minX: 0, maxX: 0, minY: 0, maxY: 0 }
   }
 
-  const getPanBounds = (): PanBounds => {
-    const stage = stageRef.value
-    const image = imageRef.value
-    if (!stage || !image) {
-      return { canPan: false, minX: 0, maxX: 0, minY: 0, maxY: 0 }
-    }
+  const stageWidth = stage.clientWidth
+  const stageHeight = stage.clientHeight
+  const rad = (rotation.value * Math.PI) / 180
+  const cos = Math.abs(Math.cos(rad))
+  const sin = Math.abs(Math.sin(rad))
+  const scaledWidth = scale.value * (fitWidth * cos + fitHeight * sin)
+  const scaledHeight = scale.value * (fitWidth * sin + fitHeight * cos)
+  const overflowX = Math.max(0, (scaledWidth - stageWidth) / 2)
+  const overflowY = Math.max(0, (scaledHeight - stageHeight) / 2)
 
-    const fitWidth = image.offsetWidth
-    const fitHeight = image.offsetHeight
-    if (!fitWidth || !fitHeight) {
-      return { canPan: false, minX: 0, maxX: 0, minY: 0, maxY: 0 }
-    }
+  return {
+    canPan: overflowX > 0 || overflowY > 0,
+    minX: -overflowX,
+    maxX: overflowX,
+    minY: -overflowY,
+    maxY: overflowY
+  }
+}
 
-    const stageWidth = stage.clientWidth
-    const stageHeight = stage.clientHeight
-    const rad = (rotation.value * Math.PI) / 180
-    const cos = Math.abs(Math.cos(rad))
-    const sin = Math.abs(Math.sin(rad))
-    const scaledWidth = scale.value * (fitWidth * cos + fitHeight * sin)
-    const scaledHeight = scale.value * (fitWidth * sin + fitHeight * cos)
-    const overflowX = Math.max(0, (scaledWidth - stageWidth) / 2)
-    const overflowY = Math.max(0, (scaledHeight - stageHeight) / 2)
+const canPan = computed(() => {
+  void layoutVersion.value
+  return getPanBounds().canPan
+})
 
-    return {
-      canPan: overflowX > 0 || overflowY > 0,
-      minX: -overflowX,
-      maxX: overflowX,
-      minY: -overflowY,
-      maxY: overflowY
-    }
+const bumpLayout = () => {
+  layoutVersion.value += 1
+}
+
+const clampOffset = (x: number, y: number) => {
+  const bounds = getPanBounds()
+  if (!bounds.canPan) {
+    return { x: 0, y: 0 }
   }
 
-  const canPan = computed(() => {
-    void layoutVersion.value
-    return getPanBounds().canPan
+  return {
+    x: bounds.maxX > 0 ? Math.min(bounds.maxX, Math.max(bounds.minX, x)) : 0,
+    y: bounds.maxY > 0 ? Math.min(bounds.maxY, Math.max(bounds.minY, y)) : 0
+  }
+}
+
+const applyOffsetClamp = () => {
+  const clamped = clampOffset(offsetX.value, offsetY.value)
+  offsetX.value = clamped.x
+  offsetY.value = clamped.y
+}
+
+const imageStyle = computed(() => ({
+  transform: `translate(${offsetX.value}px, ${offsetY.value}px) scale(${scale.value}) rotate(${rotation.value}deg)`
+}))
+
+const resetTransform = () => {
+  disableTransition.value = true
+  scale.value = 1
+  rotation.value = 0
+  offsetX.value = 0
+  offsetY.value = 0
+  nextTick(() => {
+    disableTransition.value = false
   })
+}
 
-  const bumpLayout = () => {
-    layoutVersion.value += 1
+const onDragStart = (event: MouseEvent) => {
+  if (event.button !== 0 || !getPanBounds().canPan) return
+
+  isDragging.value = true
+  dragStartX = event.clientX
+  dragStartY = event.clientY
+  dragOriginX = offsetX.value
+  dragOriginY = offsetY.value
+}
+
+const onDragMove = (event: MouseEvent) => {
+  if (!isDragging.value) return
+
+  const clamped = clampOffset(dragOriginX + event.clientX - dragStartX, dragOriginY + event.clientY - dragStartY)
+  offsetX.value = clamped.x
+  offsetY.value = clamped.y
+}
+
+const onDragEnd = () => {
+  isDragging.value = false
+}
+
+const onWindowMouseMove = (event: MouseEvent) => {
+  onDragMove(event)
+}
+
+const onWindowMouseUp = () => {
+  onDragEnd()
+}
+
+const clampScale = (value: number) => Math.min(MAX_SCALE, Math.max(MIN_SCALE, value))
+
+const zoomIn = () => {
+  scale.value = clampScale(Number((scale.value + SCALE_STEP).toFixed(2)))
+  applyOffsetClamp()
+}
+
+const zoomOut = () => {
+  scale.value = clampScale(Number((scale.value - SCALE_STEP).toFixed(2)))
+  applyOffsetClamp()
+}
+
+const rotate = () => {
+  rotation.value += 90
+  applyOffsetClamp()
+}
+
+const goPrev = () => {
+  if (!canGoPrev.value) return
+  imgViewerStore.setCurrentIndex(imgViewerStore.currentIndex - 1)
+  resetTransform()
+}
+
+const goNext = () => {
+  if (!canGoNext.value) return
+  imgViewerStore.setCurrentIndex(imgViewerStore.currentIndex + 1)
+  resetTransform()
+}
+
+const onWheel = (event: WheelEvent) => {
+  if (event.deltaY < 0) {
+    zoomIn()
+  } else if (event.deltaY > 0) {
+    zoomOut()
   }
+}
 
-  const clampOffset = (x: number, y: number) => {
-    const bounds = getPanBounds()
-    if (!bounds.canPan) {
-      return { x: 0, y: 0 }
-    }
-
-    return {
-      x: bounds.maxX > 0 ? Math.min(bounds.maxX, Math.max(bounds.minX, x)) : 0,
-      y: bounds.maxY > 0 ? Math.min(bounds.maxY, Math.max(bounds.minY, y)) : 0
-    }
-  }
-
-  const applyOffsetClamp = () => {
-    const clamped = clampOffset(offsetX.value, offsetY.value)
-    offsetX.value = clamped.x
-    offsetY.value = clamped.y
-  }
-
-  const imageStyle = computed(() => ({
-    transform: `translate(${offsetX.value}px, ${offsetY.value}px) scale(${scale.value}) rotate(${rotation.value}deg)`
-  }))
-
-  const resetTransform = () => {
-    disableTransition.value = true
-    scale.value = 1
-    rotation.value = 0
-    offsetX.value = 0
-    offsetY.value = 0
-    nextTick(() => {
-      disableTransition.value = false
-    })
-  }
-
-  const onDragStart = (event: MouseEvent) => {
-    if (event.button !== 0 || !getPanBounds().canPan) return
-
-    isDragging.value = true
-    dragStartX = event.clientX
-    dragStartY = event.clientY
-    dragOriginX = offsetX.value
-    dragOriginY = offsetY.value
-  }
-
-  const onDragMove = (event: MouseEvent) => {
-    if (!isDragging.value) return
-
-    const clamped = clampOffset(dragOriginX + event.clientX - dragStartX, dragOriginY + event.clientY - dragStartY)
-    offsetX.value = clamped.x
-    offsetY.value = clamped.y
-  }
-
-  const onDragEnd = () => {
-    isDragging.value = false
-  }
-
-  const onWindowMouseMove = (event: MouseEvent) => {
-    onDragMove(event)
-  }
-
-  const onWindowMouseUp = () => {
-    onDragEnd()
-  }
-
-  const clampScale = (value: number) => Math.min(MAX_SCALE, Math.max(MIN_SCALE, value))
-
-  const zoomIn = () => {
-    scale.value = clampScale(Number((scale.value + SCALE_STEP).toFixed(2)))
+const onImageLoad = () => {
+  imageReady.value = true
+  resetTransform()
+  nextTick(() => {
+    bumpLayout()
     applyOffsetClamp()
-  }
+  })
+}
 
-  const zoomOut = () => {
-    scale.value = clampScale(Number((scale.value - SCALE_STEP).toFixed(2)))
+const syncImageReady = () => {
+  const img = imageRef.value
+  if (img?.complete && img.naturalWidth > 0) {
+    onImageLoad()
+  }
+}
+
+const setupResizeObserver = () => {
+  resizeObserver?.disconnect()
+  if (!stageRef.value) return
+
+  resizeObserver = new ResizeObserver(() => {
+    bumpLayout()
     applyOffsetClamp()
-  }
+  })
+  resizeObserver.observe(stageRef.value)
+}
 
-  const rotate = () => {
-    rotation.value += 90
-    applyOffsetClamp()
-  }
+const getDefaultFileName = (name: string, url: string) => {
+  if (name) return name
 
-  const goPrev = () => {
-    if (!canGoPrev.value) return
-    imgViewerStore.setCurrentIndex(imgViewerStore.currentIndex - 1)
-    resetTransform()
-  }
+  const urlPath = url.split('?')[0]
+  const fileName = urlPath.split('/').pop()
+  return fileName || 'image.png'
+}
 
-  const goNext = () => {
-    if (!canGoNext.value) return
-    imgViewerStore.setCurrentIndex(imgViewerStore.currentIndex + 1)
-    resetTransform()
-  }
+const onSaveAs = () => {
+  const image = currentImage.value
+  if (!image || saving.value) return
 
-  const onWheel = (event: WheelEvent) => {
-    if (event.deltaY < 0) {
-      zoomIn()
-    } else if (event.deltaY > 0) {
-      zoomOut()
-    }
-  }
+  const defaultName = getDefaultFileName(image.name, image.url)
 
-  const onImageLoad = () => {
-    imageReady.value = true
-    resetTransform()
-    nextTick(() => {
-      bumpLayout()
-      applyOffsetClamp()
-    })
-  }
+  save({
+    defaultPath: defaultName,
+    filters: [
+      {
+        name: 'Image',
+        extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp']
+      }
+    ]
+  }).then((filePath) => {
+    if (!filePath) return
 
-  const syncImageReady = () => {
-    const img = imageRef.value
-    if (img?.complete && img.naturalWidth > 0) {
-      onImageLoad()
-    }
-  }
-
-  const setupResizeObserver = () => {
-    resizeObserver?.disconnect()
-    if (!stageRef.value) return
-
-    resizeObserver = new ResizeObserver(() => {
-      bumpLayout()
-      applyOffsetClamp()
-    })
-    resizeObserver.observe(stageRef.value)
-  }
-
-  const getDefaultFileName = (name: string, url: string) => {
-    if (name) return name
-
-    const urlPath = url.split('?')[0]
-    const fileName = urlPath.split('/').pop()
-    return fileName || 'image.png'
-  }
-
-  const onSaveAs = () => {
-    const image = currentImage.value
-    if (!image || saving.value) return
-
-    const defaultName = getDefaultFileName(image.name, image.url)
-
-    save({
-      defaultPath: defaultName,
-      filters: [
-        {
-          name: 'Image',
-          extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp']
-        }
-      ]
-    }).then((filePath) => {
-      if (!filePath) return
-
-      saving.value = true
-      fetch(image.url)
-        .then((response) => response.arrayBuffer())
-        .then((buffer) => writeFile(filePath, new Uint8Array(buffer)))
-        .then(() => {
-          window.$message.success(t('imgViewer.saveSuccess'))
-        })
-        .catch(() => {
-          window.$message.error(t('imgViewer.saveFailed'))
-        })
-        .finally(() => {
-          saving.value = false
-        })
-    })
-  }
-
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key === 'Escape') {
-      closeViewer()
-      return
-    }
-
-    if (event.key === 'ArrowLeft') {
-      goPrev()
-      return
-    }
-
-    if (event.key === 'ArrowRight') {
-      goNext()
-      return
-    }
-
-    if (event.key === '+' || event.key === '=') {
-      zoomIn()
-      return
-    }
-
-    if (event.key === '-') {
-      zoomOut()
-    }
-  }
-
-  watch(
-    imageKey,
-    () => {
-      imageReady.value = false
-      resetTransform()
-      nextTick(() => {
-        bumpLayout()
-        setupResizeObserver()
-        syncImageReady()
+    saving.value = true
+    fetch(image.url)
+      .then((response) => response.arrayBuffer())
+      .then((buffer) => writeFile(filePath, new Uint8Array(buffer)))
+      .then(() => {
+        window.$message.success(t('imgViewer.saveSuccess'))
       })
-    },
-    { immediate: true }
-  )
+      .catch(() => {
+        window.$message.error(t('imgViewer.saveFailed'))
+      })
+      .finally(() => {
+        saving.value = false
+      })
+  })
+}
 
-  onMounted(() => {
-    window.addEventListener('keydown', onKeyDown)
-    window.addEventListener('mousemove', onWindowMouseMove)
-    window.addEventListener('mouseup', onWindowMouseUp)
+const onKeyDown = (event: KeyboardEvent) => {
+  if (event.key === 'Escape') {
+    closeViewer()
+    return
+  }
+
+  if (event.key === 'ArrowLeft') {
+    goPrev()
+    return
+  }
+
+  if (event.key === 'ArrowRight') {
+    goNext()
+    return
+  }
+
+  if (event.key === '+' || event.key === '=') {
+    zoomIn()
+    return
+  }
+
+  if (event.key === '-') {
+    zoomOut()
+  }
+}
+
+watch(
+  imageKey,
+  () => {
+    imageReady.value = false
+    resetTransform()
     nextTick(() => {
-      ShowCurrentWindow()
+      bumpLayout()
+      setupResizeObserver()
+      syncImageReady()
     })
-  })
+  },
+  { immediate: true }
+)
 
-  onUnmounted(() => {
-    window.removeEventListener('keydown', onKeyDown)
-    window.removeEventListener('mousemove', onWindowMouseMove)
-    window.removeEventListener('mouseup', onWindowMouseUp)
-    resizeObserver?.disconnect()
+onMounted(() => {
+  window.addEventListener('keydown', onKeyDown)
+  window.addEventListener('mousemove', onWindowMouseMove)
+  window.addEventListener('mouseup', onWindowMouseUp)
+  nextTick(() => {
+    ShowCurrentWindow()
   })
+})
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', onKeyDown)
+  window.removeEventListener('mousemove', onWindowMouseMove)
+  window.removeEventListener('mouseup', onWindowMouseUp)
+  resizeObserver?.disconnect()
+})
 </script>
 
 <style scoped lang="scss">

@@ -136,304 +136,304 @@
 </template>
 
 <script setup lang="ts">
-  import type { User } from '@/types/api/user'
-  import { userApi } from '@/api'
-  import { CHINA_CITIES, CHINA_PROVINCES, COUNTRY_OPTIONS } from '@/constants/region'
-  import AvatarCropModal from '@/components/Modal/AvatarCropModal.vue'
-  import { useAvatarStore } from '@/stores/user/avatar'
-  import { usePeerInfoStore } from '@/stores/user/peerInfo'
-  import { useUserStore } from '@/stores/user/user'
-  import { IMAGE_FILE_EXTENSIONS } from '@/utils/file/filePick'
-  import { open } from '@tauri-apps/plugin-dialog'
-  import { useI18n } from 'vue-i18n'
+import type { User } from '@/types/api/user'
+import { userApi } from '@/api'
+import { CHINA_CITIES, CHINA_PROVINCES, COUNTRY_OPTIONS } from '@/constants/region'
+import AvatarCropModal from '@/components/Modal/AvatarCropModal.vue'
+import { useAvatarStore } from '@/stores/user/avatar'
+import { usePeerInfoStore } from '@/stores/user/peerInfo'
+import { useUserStore } from '@/stores/user/user'
+import { IMAGE_FILE_EXTENSIONS } from '@/utils/file/filePick'
+import { open } from '@tauri-apps/plugin-dialog'
+import { useI18n } from 'vue-i18n'
 
-  const visible = defineModel<boolean>('show', { default: false })
+const visible = defineModel<boolean>('show', { default: false })
 
-  const props = defineProps<{
-    userId: string
-    userInfo: User | null
-  }>()
+const props = defineProps<{
+  userId: string
+  userInfo: User | null
+}>()
 
-  const { t } = useI18n()
-  const avatarStore = useAvatarStore()
-  const peerInfoStore = usePeerInfoStore()
-  const userStore = useUserStore()
+const { t } = useI18n()
+const avatarStore = useAvatarStore()
+const peerInfoStore = usePeerInfoStore()
+const userStore = useUserStore()
 
-  const nicknameMax = 36
-  const signatureMax = 100
-  const saving = ref(false)
-  const showAvatarCrop = ref(false)
-  const avatarCropPath = ref('')
-  const avatarPreviewSrc = ref('')
-  const avatarUploading = ref(false)
+const nicknameMax = 36
+const signatureMax = 100
+const saving = ref(false)
+const showAvatarCrop = ref(false)
+const avatarCropPath = ref('')
+const avatarPreviewSrc = ref('')
+const avatarUploading = ref(false)
 
-  let avatarPreviewObjectUrl = ''
+let avatarPreviewObjectUrl = ''
 
-  const form = ref({
-    username: '',
-    signature: '',
-    gender: null as string | null,
-    birthday: null as number | null,
-    country: null as string | null,
-    province: null as string | null,
-    region: null as string | null
-  })
+const form = ref({
+  username: '',
+  signature: '',
+  gender: null as string | null,
+  birthday: null as number | null,
+  country: null as string | null,
+  province: null as string | null,
+  region: null as string | null
+})
 
-  const genderOptions = computed(() => [
-    { label: t('contacts.gender.male'), value: 'male' },
-    { label: t('contacts.gender.female'), value: 'female' }
-  ])
+const genderOptions = computed(() => [
+  { label: t('contacts.gender.male'), value: 'male' },
+  { label: t('contacts.gender.female'), value: 'female' }
+])
 
-  const countryOptions = computed(() =>
-    COUNTRY_OPTIONS.map((item) => ({
-      label: item.label,
-      value: item.value
-    }))
-  )
+const countryOptions = computed(() =>
+  COUNTRY_OPTIONS.map((item) => ({
+    label: item.label,
+    value: item.value
+  }))
+)
 
-  const isChina = computed(() => form.value.country === '中国')
+const isChina = computed(() => form.value.country === '中国')
 
-  const provinceOptions = computed(() =>
-    CHINA_PROVINCES.map((province) => ({
-      label: province,
-      value: province
-    }))
-  )
+const provinceOptions = computed(() =>
+  CHINA_PROVINCES.map((province) => ({
+    label: province,
+    value: province
+  }))
+)
 
-  const regionOptions = computed(() => {
-    const province = form.value.province
-    if (!province) return []
-    const cities = CHINA_CITIES[province] ?? [province]
-    return cities.map((city) => ({
-      label: city,
-      value: city
-    }))
-  })
+const regionOptions = computed(() => {
+  const province = form.value.province
+  if (!province) return []
+  const cities = CHINA_CITIES[province] ?? [province]
+  return cities.map((city) => ({
+    label: city,
+    value: city
+  }))
+})
 
-  const normalizeGender = (gender?: string | null) => {
-    const value = gender?.trim().toLowerCase() ?? ''
-    if (value === '男' || value === 'male' || value === 'm') return 'male'
-    if (value === '女' || value === 'female' || value === 'f') return 'female'
+const normalizeGender = (gender?: string | null) => {
+  const value = gender?.trim().toLowerCase() ?? ''
+  if (value === '男' || value === 'male' || value === 'm') return 'male'
+  if (value === '女' || value === 'female' || value === 'f') return 'female'
+  return null
+}
+
+const parseBirthday = (birthday?: string | null) => {
+  const text = birthday?.trim() ?? ''
+  if (!text) return null
+
+  const match = text.match(/^(\d{4})-(\d{2})-(\d{2})/)
+  if (!match) return null
+
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const day = Number(match[3])
+  if (year < 1900) return null
+
+  const date = new Date(year, month - 1, day)
+  if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
     return null
   }
 
-  const parseBirthday = (birthday?: string | null) => {
-    const text = birthday?.trim() ?? ''
-    if (!text) return null
+  return date.getTime()
+}
 
-    const match = text.match(/^(\d{4})-(\d{2})-(\d{2})/)
-    if (!match) return null
-
-    const year = Number(match[1])
-    const month = Number(match[2])
-    const day = Number(match[3])
-    if (year < 1900) return null
-
-    const date = new Date(year, month - 1, day)
-    if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
-      return null
-    }
-
-    return date.getTime()
+const parseLocation = (location?: string | null) => {
+  const text = location?.trim() ?? ''
+  if (!text) {
+    return { country: '中国' as string | null, province: null as string | null, region: null as string | null }
   }
 
-  const parseLocation = (location?: string | null) => {
-    const text = location?.trim() ?? ''
-    if (!text) {
-      return { country: '中国' as string | null, province: null as string | null, region: null as string | null }
-    }
+  const parts = text.split(/\s+/).filter(Boolean)
+  const country = COUNTRY_OPTIONS.some((item) => item.value === parts[0]) ? parts[0] : '中国'
+  const locationParts = country === parts[0] ? parts.slice(1) : parts
+  const province = locationParts.find((part) => CHINA_PROVINCES.includes(part)) ?? null
+  const region = locationParts.find((part) => part !== province) ?? null
 
-    const parts = text.split(/\s+/).filter(Boolean)
-    const country = COUNTRY_OPTIONS.some((item) => item.value === parts[0]) ? parts[0] : '中国'
-    const locationParts = country === parts[0] ? parts.slice(1) : parts
-    const province = locationParts.find((part) => CHINA_PROVINCES.includes(part)) ?? null
-    const region = locationParts.find((part) => part !== province) ?? null
+  return { country, province, region }
+}
 
-    return { country, province, region }
+const fillForm = () => {
+  const info = props.userInfo
+  const location = parseLocation(info?.location)
+  form.value = {
+    username: info?.username ?? '',
+    signature: info?.signature?.trim() ?? '',
+    gender: normalizeGender(info?.gender),
+    birthday: parseBirthday(info?.birthday),
+    country: location.country,
+    province: location.province,
+    region: location.region
+  }
+}
+
+const revokeAvatarPreviewObjectUrl = () => {
+  if (!avatarPreviewObjectUrl) return
+  URL.revokeObjectURL(avatarPreviewObjectUrl)
+  avatarPreviewObjectUrl = ''
+}
+
+const resetForm = () => {
+  form.value = {
+    username: '',
+    signature: '',
+    gender: null,
+    birthday: null,
+    country: null,
+    province: null,
+    region: null
+  }
+  revokeAvatarPreviewObjectUrl()
+  avatarPreviewSrc.value = ''
+  avatarCropPath.value = ''
+  showAvatarCrop.value = false
+  avatarUploading.value = false
+  saving.value = false
+}
+
+const onCountryChange = () => {
+  form.value.province = null
+  form.value.region = null
+}
+
+const onProvinceChange = () => {
+  form.value.region = null
+}
+
+const onClose = () => {
+  visible.value = false
+}
+
+const onCancel = () => {
+  onClose()
+}
+
+const formatBirthday = (timestamp: number | null) => {
+  if (!timestamp) return ''
+  const date = new Date(timestamp)
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+const buildLocation = () => {
+  const { country, province, region } = form.value
+  return [country, province, region].filter((item) => item?.trim()).join(' ')
+}
+
+const buildUpdatePayload = () => ({
+  username: form.value.username.trim(),
+  gender: form.value.gender ?? '',
+  birthday: formatBirthday(form.value.birthday),
+  signature: form.value.signature.trim(),
+  location: buildLocation()
+})
+
+const onSave = () => {
+  if (saving.value || avatarUploading.value) return
+
+  const payload = buildUpdatePayload()
+  if (!payload.username) {
+    window.$message.error(t('editProfile.nicknameRequired'))
+    return
   }
 
-  const fillForm = () => {
-    const info = props.userInfo
-    const location = parseLocation(info?.location)
-    form.value = {
-      username: info?.username ?? '',
-      signature: info?.signature?.trim() ?? '',
-      gender: normalizeGender(info?.gender),
-      birthday: parseBirthday(info?.birthday),
-      country: location.country,
-      province: location.province,
-      region: location.region
-    }
-  }
+  saving.value = true
+  userApi
+    .updateProfile(payload)
+    .then((res) => {
+      if (res.code === 0) {
+        peerInfoStore.patchUser(props.userId, {
+          username: payload.username,
+          gender: payload.gender,
+          birthday: payload.birthday,
+          signature: payload.signature,
+          location: payload.location
+        })
 
-  const revokeAvatarPreviewObjectUrl = () => {
-    if (!avatarPreviewObjectUrl) return
-    URL.revokeObjectURL(avatarPreviewObjectUrl)
-    avatarPreviewObjectUrl = ''
-  }
-
-  const resetForm = () => {
-    form.value = {
-      username: '',
-      signature: '',
-      gender: null,
-      birthday: null,
-      country: null,
-      province: null,
-      region: null
-    }
-    revokeAvatarPreviewObjectUrl()
-    avatarPreviewSrc.value = ''
-    avatarCropPath.value = ''
-    showAvatarCrop.value = false
-    avatarUploading.value = false
-    saving.value = false
-  }
-
-  const onCountryChange = () => {
-    form.value.province = null
-    form.value.region = null
-  }
-
-  const onProvinceChange = () => {
-    form.value.region = null
-  }
-
-  const onClose = () => {
-    visible.value = false
-  }
-
-  const onCancel = () => {
-    onClose()
-  }
-
-  const formatBirthday = (timestamp: number | null) => {
-    if (!timestamp) return ''
-    const date = new Date(timestamp)
-    const year = date.getFullYear()
-    const month = String(date.getMonth() + 1).padStart(2, '0')
-    const day = String(date.getDate()).padStart(2, '0')
-    return `${year}-${month}-${day}`
-  }
-
-  const buildLocation = () => {
-    const { country, province, region } = form.value
-    return [country, province, region].filter((item) => item?.trim()).join(' ')
-  }
-
-  const buildUpdatePayload = () => ({
-    username: form.value.username.trim(),
-    gender: form.value.gender ?? '',
-    birthday: formatBirthday(form.value.birthday),
-    signature: form.value.signature.trim(),
-    location: buildLocation()
-  })
-
-  const onSave = () => {
-    if (saving.value || avatarUploading.value) return
-
-    const payload = buildUpdatePayload()
-    if (!payload.username) {
-      window.$message.error(t('editProfile.nicknameRequired'))
-      return
-    }
-
-    saving.value = true
-    userApi
-      .updateProfile(payload)
-      .then((res) => {
-        if (res.code === 0) {
-          peerInfoStore.patchUser(props.userId, {
+        const currentUserId = userStore.userInfo?.id || userStore.authInfo?.userId || ''
+        if (props.userId && props.userId === currentUserId) {
+          userStore.setUserInfo({
+            ...userStore.userInfo,
             username: payload.username,
             gender: payload.gender,
             birthday: payload.birthday,
             signature: payload.signature,
             location: payload.location
           })
-
-          const currentUserId = userStore.userInfo?.id || userStore.authInfo?.userId || ''
-          if (props.userId && props.userId === currentUserId) {
-            userStore.setUserInfo({
-              ...userStore.userInfo,
-              username: payload.username,
-              gender: payload.gender,
-              birthday: payload.birthday,
-              signature: payload.signature,
-              location: payload.location
-            })
-          }
-
-          peerInfoStore.fetchUser(props.userId)
-          window.$message.success(t('editProfile.saveSuccess'))
-          visible.value = false
-          return
         }
-        window.$message.error(res.msg)
-      })
-      .catch(() => {
-        window.$message.error(t('editProfile.saveFailed'))
-      })
-      .finally(() => {
-        saving.value = false
-      })
-  }
 
-  const onAvatarClick = () => {
-    open({
-      multiple: false,
-      title: t('avatarCrop.pickTitle'),
-      filters: [{ name: 'Images', extensions: IMAGE_FILE_EXTENSIONS }]
-    }).then((selected) => {
-      if (!selected || Array.isArray(selected)) return
-      avatarCropPath.value = selected
-      showAvatarCrop.value = true
+        peerInfoStore.fetchUser(props.userId)
+        window.$message.success(t('editProfile.saveSuccess'))
+        visible.value = false
+        return
+      }
+      window.$message.error(res.msg)
     })
-  }
+    .catch(() => {
+      window.$message.error(t('editProfile.saveFailed'))
+    })
+    .finally(() => {
+      saving.value = false
+    })
+}
 
-  const bustCache = (url: string) => {
-    if (!url) return url
-    return url + (url.includes('?') ? '&' : '?') + '_t=' + Date.now()
-  }
+const onAvatarClick = () => {
+  open({
+    multiple: false,
+    title: t('avatarCrop.pickTitle'),
+    filters: [{ name: 'Images', extensions: IMAGE_FILE_EXTENSIONS }]
+  }).then((selected) => {
+    if (!selected || Array.isArray(selected)) return
+    avatarCropPath.value = selected
+    showAvatarCrop.value = true
+  })
+}
 
-  const onAvatarSave = (blob: Blob) => {
-    if (avatarUploading.value) return
-    avatarUploading.value = true
-    revokeAvatarPreviewObjectUrl()
-    avatarPreviewObjectUrl = URL.createObjectURL(blob)
-    avatarPreviewSrc.value = avatarPreviewObjectUrl
+const bustCache = (url: string) => {
+  if (!url) return url
+  return url + (url.includes('?') ? '&' : '?') + '_t=' + Date.now()
+}
 
-    userApi
-      .uploadAvatar(blob)
-      .then((res) => {
-        if (res.code === 0 && res.data) {
-          revokeAvatarPreviewObjectUrl()
-          return avatarStore.updateAvatarFromRemote('user', props.userId, res.data).then((url) => {
-            if (url) {
-              avatarPreviewSrc.value = bustCache(url)
-            }
-          })
-        }
-        window.$message.error(res.msg)
-      })
-      .catch(() => {
-        nextTick(() => {
-          window.$message.error(t('avatarCrop.uploadFailed'))
+const onAvatarSave = (blob: Blob) => {
+  if (avatarUploading.value) return
+  avatarUploading.value = true
+  revokeAvatarPreviewObjectUrl()
+  avatarPreviewObjectUrl = URL.createObjectURL(blob)
+  avatarPreviewSrc.value = avatarPreviewObjectUrl
+
+  userApi
+    .uploadAvatar(blob)
+    .then((res) => {
+      if (res.code === 0 && res.data) {
+        revokeAvatarPreviewObjectUrl()
+        return avatarStore.updateAvatarFromRemote('user', props.userId, res.data).then((url) => {
+          if (url) {
+            avatarPreviewSrc.value = bustCache(url)
+          }
         })
+      }
+      window.$message.error(res.msg)
+    })
+    .catch(() => {
+      nextTick(() => {
+        window.$message.error(t('avatarCrop.uploadFailed'))
       })
-      .finally(() => {
-        avatarUploading.value = false
-      })
+    })
+    .finally(() => {
+      avatarUploading.value = false
+    })
+}
+
+onBeforeUnmount(() => {
+  revokeAvatarPreviewObjectUrl()
+})
+
+watch(visible, (show) => {
+  if (show) {
+    fillForm()
   }
-
-  onBeforeUnmount(() => {
-    revokeAvatarPreviewObjectUrl()
-  })
-
-  watch(visible, (show) => {
-    if (show) {
-      fillForm()
-    }
-  })
+})
 </script>
 
 <style scoped lang="scss">

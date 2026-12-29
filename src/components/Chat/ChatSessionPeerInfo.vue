@@ -19,72 +19,72 @@
 </template>
 
 <script setup lang="ts">
-  import { useI18n } from 'vue-i18n'
-  import { SceneType } from '@/constants/common'
-  import { useChatStore } from '@/stores/chat/chat'
-  import { useContactsStore } from '@/stores/user/contacts'
-  import { usePeerInfoStore } from '@/stores/user/peerInfo'
-  import type { GroupInfoResult } from '@/types/api/group'
-  import type { User } from '@/types/api/user'
+import { useI18n } from 'vue-i18n'
+import { SceneType } from '@/constants/common'
+import { useChatStore } from '@/stores/chat/chat'
+import { useContactsStore } from '@/stores/user/contacts'
+import { usePeerInfoStore } from '@/stores/user/peerInfo'
+import type { GroupInfoResult } from '@/types/api/group'
+import type { User } from '@/types/api/user'
 
-  const props = withDefaults(
-    defineProps<{
-      peerId: string
-      sceneType?: SceneType
-    }>(),
-    {
-      sceneType: SceneType.User
-    }
-  )
+const props = withDefaults(
+  defineProps<{
+    peerId: string
+    sceneType?: SceneType
+  }>(),
+  {
+    sceneType: SceneType.User
+  }
+)
 
-  const { t } = useI18n()
-  const peerInfoStore = usePeerInfoStore()
-  const contactsStore = useContactsStore()
-  const chatStore = useChatStore()
+const { t } = useI18n()
+const peerInfoStore = usePeerInfoStore()
+const contactsStore = useContactsStore()
+const chatStore = useChatStore()
 
-  const userInfo = computed(() =>
-    props.sceneType === SceneType.User ? (peerInfoStore.read(props.peerId, props.sceneType) as User | null) : null
-  )
+const userInfo = computed(() =>
+  props.sceneType === SceneType.User ? (peerInfoStore.read(props.peerId, props.sceneType) as User | null) : null
+)
 
-  const groupInfo = computed(() =>
-    props.sceneType === SceneType.Group
-      ? (peerInfoStore.read(props.peerId, props.sceneType) as GroupInfoResult | null)
-      : null
-  )
+const groupInfo = computed(() =>
+  props.sceneType === SceneType.Group
+    ? (peerInfoStore.read(props.peerId, props.sceneType) as GroupInfoResult | null)
+    : null
+)
 
-  const visible = computed(() => {
-    if (!props.peerId) return false
-    return props.sceneType === SceneType.Group ? !!groupInfo.value : !!userInfo.value
-  })
+const visible = computed(() => {
+  if (!props.peerId) return false
+  return props.sceneType === SceneType.Group ? !!groupInfo.value : !!userInfo.value
+})
 
-  const displayName = computed(() => {
-    if (!userInfo.value) return ''
-    return userInfo.value.remark || userInfo.value.username
-  })
+const displayName = computed(() => {
+  if (!userInfo.value) return ''
+  return userInfo.value.remark || userInfo.value.username
+})
 
-  const groupName = computed(() => {
-    const contactRemark = contactsStore.groupList.find((item) => item.peerId === props.peerId)?.remark?.trim()
-    if (contactRemark) return contactRemark
-    const chatRemark = chatStore.chatList.find((item) => item.peerId === props.peerId)?.peerRemark?.trim()
-    if (chatRemark) return chatRemark
-    return groupInfo.value?.info.name ?? ''
-  })
+const groupName = computed(() => {
+  const contactRemark = contactsStore.groupList.find((item) => item.peerId === props.peerId)?.remark?.trim()
+  if (contactRemark) return contactRemark
+  const chatRemark = chatStore.chatList.find((item) => item.peerId === props.peerId)?.peerRemark?.trim()
+  if (chatRemark) return chatRemark
+  return groupInfo.value?.info.name ?? ''
+})
 
-  const memberCount = computed(() => groupInfo.value?.info.memberNum ?? 0)
+const memberCount = computed(() => groupInfo.value?.info.memberNum ?? 0)
 
-  watch(
-    () => [props.peerId, props.sceneType] as const,
-    ([peerId, sceneType]) => {
-      if (!peerId) return
-      peerInfoStore.get(peerId, sceneType)
-    },
-    { immediate: true }
-  )
+watch(
+  () => [props.peerId, props.sceneType] as const,
+  ([peerId, sceneType]) => {
+    if (!peerId) return
+    peerInfoStore.get(peerId, sceneType)
+  },
+  { immediate: true }
+)
 
-  defineExpose({
-    userInfo,
-    groupInfo
-  })
+defineExpose({
+  userInfo,
+  groupInfo
+})
 </script>
 
 <style scoped lang="scss">

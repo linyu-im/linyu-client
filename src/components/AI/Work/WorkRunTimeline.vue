@@ -38,62 +38,62 @@
 </template>
 
 <script setup lang="ts">
-  import type { WorkStepRecord } from '@/db/workAssistant'
-  import { formatJsonDisplay } from '@/utils/common/jsonDisplay'
-  import { useI18n } from 'vue-i18n'
+import type { WorkStepRecord } from '@/db/workAssistant'
+import { formatJsonDisplay } from '@/utils/common/jsonDisplay'
+import { useI18n } from 'vue-i18n'
 
-  const props = withDefaults(
-    defineProps<{
-      steps: WorkStepRecord[]
-      running?: boolean
-      stalled?: boolean
-      startedAt?: number
-    }>(),
-    {
-      running: false,
-      stalled: false,
-      startedAt: 0
-    }
-  )
-  const emit = defineEmits<{ stop: []; 'continue-waiting': [] }>()
-  const { t } = useI18n()
-  const expanded = ref(false)
-  const now = ref(Date.now())
-  let timer: ReturnType<typeof setInterval> | undefined
-
-  const summary = computed(() => {
-    if (props.stalled) return t('ai.work.run.stalled')
-    if (props.running) return t('ai.work.run.running')
-    if (props.steps.some((step) => step.status === 'failed')) return t('ai.work.run.failed')
-    if (props.steps.some((step) => step.status === 'cancelled')) return t('ai.work.run.cancelled')
-    return t('ai.work.run.completed', { count: props.steps.length })
-  })
-  const elapsedLabel = computed(() => {
-    if (!props.startedAt) return ''
-    const seconds = Math.max(1, Math.round((now.value - props.startedAt) / 1000))
-    return t('ai.work.run.elapsed', { seconds })
-  })
-
-  const stepIcon = (kind: string) =>
-    ({ read: '#document', edit: '#edit', execute: '#terminal', search: '#search', plan: '#list' })[kind] || '#settings'
-
-  const stepTechnicalDetail = (step: WorkStepRecord) => {
-    try {
-      const payload = JSON.parse(step.payloadJson) as Record<string, unknown>
-      return formatJsonDisplay(payload.rawInput || payload.content || payload.output || payload)
-    } catch {
-      return formatJsonDisplay(step.payloadJson)
-    }
+const props = withDefaults(
+  defineProps<{
+    steps: WorkStepRecord[]
+    running?: boolean
+    stalled?: boolean
+    startedAt?: number
+  }>(),
+  {
+    running: false,
+    stalled: false,
+    startedAt: 0
   }
+)
+const emit = defineEmits<{ stop: []; 'continue-waiting': [] }>()
+const { t } = useI18n()
+const expanded = ref(false)
+const now = ref(Date.now())
+let timer: ReturnType<typeof setInterval> | undefined
 
-  onMounted(() => {
-    timer = setInterval(() => {
-      now.value = Date.now()
-    }, 1000)
-  })
-  onBeforeUnmount(() => {
-    if (timer) clearInterval(timer)
-  })
+const summary = computed(() => {
+  if (props.stalled) return t('ai.work.run.stalled')
+  if (props.running) return t('ai.work.run.running')
+  if (props.steps.some((step) => step.status === 'failed')) return t('ai.work.run.failed')
+  if (props.steps.some((step) => step.status === 'cancelled')) return t('ai.work.run.cancelled')
+  return t('ai.work.run.completed', { count: props.steps.length })
+})
+const elapsedLabel = computed(() => {
+  if (!props.startedAt) return ''
+  const seconds = Math.max(1, Math.round((now.value - props.startedAt) / 1000))
+  return t('ai.work.run.elapsed', { seconds })
+})
+
+const stepIcon = (kind: string) =>
+  ({ read: '#document', edit: '#edit', execute: '#terminal', search: '#search', plan: '#list' })[kind] || '#settings'
+
+const stepTechnicalDetail = (step: WorkStepRecord) => {
+  try {
+    const payload = JSON.parse(step.payloadJson) as Record<string, unknown>
+    return formatJsonDisplay(payload.rawInput || payload.content || payload.output || payload)
+  } catch {
+    return formatJsonDisplay(step.payloadJson)
+  }
+}
+
+onMounted(() => {
+  timer = setInterval(() => {
+    now.value = Date.now()
+  }, 1000)
+})
+onBeforeUnmount(() => {
+  if (timer) clearInterval(timer)
+})
 </script>
 
 <style scoped lang="scss">

@@ -40,165 +40,165 @@
 </template>
 
 <script setup lang="ts">
-  import { momentApi } from '@/api'
-  import { usePeerInfoStore } from '@/stores/user/peerInfo'
-  import { useUserStore } from '@/stores/user/user'
-  import type { User } from '@/types/api/user'
-  import { IMAGE_FILE_EXTENSIONS } from '@/utils/file/filePick'
-  import { open } from '@tauri-apps/plugin-dialog'
-  import { readFile } from '@tauri-apps/plugin-fs'
-  import { useI18n } from 'vue-i18n'
+import { momentApi } from '@/api'
+import { usePeerInfoStore } from '@/stores/user/peerInfo'
+import { useUserStore } from '@/stores/user/user'
+import type { User } from '@/types/api/user'
+import { IMAGE_FILE_EXTENSIONS } from '@/utils/file/filePick'
+import { open } from '@tauri-apps/plugin-dialog'
+import { readFile } from '@tauri-apps/plugin-fs'
+import { useI18n } from 'vue-i18n'
 
-  const props = defineProps<{
-    userId: string
-  }>()
+const props = defineProps<{
+  userId: string
+}>()
 
-  const emit = defineEmits<{
-    settings: []
-  }>()
+const emit = defineEmits<{
+  settings: []
+}>()
 
-  const { t } = useI18n()
-  const peerInfoStore = usePeerInfoStore()
-  const userStore = useUserStore()
+const { t } = useI18n()
+const peerInfoStore = usePeerInfoStore()
+const userStore = useUserStore()
 
-  const DEFAULT_COVER = '/moment-bg.png'
+const DEFAULT_COVER = '/moment-bg.png'
 
-  const uploading = ref(false)
-  const coverSrc = ref(DEFAULT_COVER)
-  const coverCacheKey = ref(0)
+const uploading = ref(false)
+const coverSrc = ref(DEFAULT_COVER)
+const coverCacheKey = ref(0)
 
-  const userInfo = computed(() => peerInfoStore.read(props.userId, 'user') as User | null)
-  const isOwner = computed(() => !!props.userId && props.userId === userStore.userInfo.id)
+const userInfo = computed(() => peerInfoStore.read(props.userId, 'user') as User | null)
+const isOwner = computed(() => !!props.userId && props.userId === userStore.userInfo.id)
 
-  let loadSeq = 0
+let loadSeq = 0
 
-  const bustCache = (url: string, key: number) => {
-    if (!url) return url
-    return url + (url.includes('?') ? '&' : '?') + '_t=' + key
+const bustCache = (url: string, key: number) => {
+  if (!url) return url
+  return url + (url.includes('?') ? '&' : '?') + '_t=' + key
+}
+
+const isStale = (seq: number, userId: string) => seq !== loadSeq || props.userId !== userId
+
+const applyCoverSrc = (url: string) => {
+  coverSrc.value = url || DEFAULT_COVER
+}
+
+const onCoverError = () => {
+  if (coverSrc.value !== DEFAULT_COVER) {
+    applyCoverSrc(DEFAULT_COVER)
+  }
+}
+
+const preloadThenApply = (url: string, seq: number, userId: string) => {
+  const nextSrc = url || DEFAULT_COVER
+  if (nextSrc === coverSrc.value) return
+
+  if (nextSrc === DEFAULT_COVER) {
+    applyCoverSrc(nextSrc)
+    return
   }
 
-  const isStale = (seq: number, userId: string) => seq !== loadSeq || props.userId !== userId
+  const img = new Image()
+  img.onload = () => {
+    if (isStale(seq, userId)) return
+    applyCoverSrc(nextSrc)
+  }
+  img.onerror = () => {
+    if (isStale(seq, userId)) return
+    applyCoverSrc(DEFAULT_COVER)
+  }
+  img.src = nextSrc
+}
 
-  const applyCoverSrc = (url: string) => {
-    coverSrc.value = url || DEFAULT_COVER
+const applyBgUrl = (url: string, seq: number, userId: string) => {
+  if (!url) {
+    applyCoverSrc(DEFAULT_COVER)
+    return
+  }
+  const src = coverCacheKey.value > 0 ? bustCache(url, coverCacheKey.value) : url
+  preloadThenApply(src, seq, userId)
+}
+
+const fetchSetting = () => {
+  const seq = loadSeq
+  const userId = props.userId
+  if (!userId) {
+    applyCoverSrc(DEFAULT_COVER)
+    return
   }
 
-  const onCoverError = () => {
-    if (coverSrc.value !== DEFAULT_COVER) {
-      applyCoverSrc(DEFAULT_COVER)
-    }
-  }
-
-  const preloadThenApply = (url: string, seq: number, userId: string) => {
-    const nextSrc = url || DEFAULT_COVER
-    if (nextSrc === coverSrc.value) return
-
-    if (nextSrc === DEFAULT_COVER) {
-      applyCoverSrc(nextSrc)
-      return
-    }
-
-    const img = new Image()
-    img.onload = () => {
+  momentApi
+    .getSetting({ userId })
+    .then((res) => {
       if (isStale(seq, userId)) return
-      applyCoverSrc(nextSrc)
-    }
-    img.onerror = () => {
+      if (res.code === 0 && res.data) {
+        applyBgUrl(res.data.bgUrl || '', seq, userId)
+        return
+      }
+      applyCoverSrc(DEFAULT_COVER)
+      window.$message.error(res.msg)
+    })
+    .catch(() => {
       if (isStale(seq, userId)) return
       applyCoverSrc(DEFAULT_COVER)
-    }
-    img.src = nextSrc
-  }
+    })
+}
 
-  const applyBgUrl = (url: string, seq: number, userId: string) => {
-    if (!url) {
-      applyCoverSrc(DEFAULT_COVER)
-      return
-    }
-    const src = coverCacheKey.value > 0 ? bustCache(url, coverCacheKey.value) : url
-    preloadThenApply(src, seq, userId)
-  }
+const onChangeCover = () => {
+  if (uploading.value) return
 
-  const fetchSetting = () => {
-    const seq = loadSeq
+  open({
+    multiple: false,
+    title: t('moment.cover.pickTitle'),
+    filters: [{ name: 'Images', extensions: IMAGE_FILE_EXTENSIONS }]
+  }).then((selected) => {
+    if (!selected || Array.isArray(selected)) return
+
+    const path = selected
+    const fileName = path.replace(/^.*[/\\]/, '') || 'background.jpg'
     const userId = props.userId
-    if (!userId) {
-      applyCoverSrc(DEFAULT_COVER)
-      return
-    }
+    uploading.value = true
 
-    momentApi
-      .getSetting({ userId })
+    readFile(path)
+      .then((bytes) => momentApi.uploadBackground(new Blob([bytes]), fileName))
       .then((res) => {
-        if (isStale(seq, userId)) return
-        if (res.code === 0 && res.data) {
-          applyBgUrl(res.data.bgUrl || '', seq, userId)
-          return
+        if (props.userId !== userId) return
+        if (res.code === 0) {
+          return momentApi.getSetting({ userId }).then((settingRes) => {
+            if (props.userId !== userId) return
+            if (settingRes.code === 0 && settingRes.data) {
+              loadSeq++
+              coverCacheKey.value = Date.now()
+              applyBgUrl(settingRes.data.bgUrl || '', loadSeq, userId)
+              window.$message.success(t('moment.cover.uploadSuccess'))
+              return
+            }
+            window.$message.error(settingRes.msg || t('moment.cover.uploadFailed'))
+          })
         }
-        applyCoverSrc(DEFAULT_COVER)
-        window.$message.error(res.msg)
+        window.$message.error(res.msg || t('moment.cover.uploadFailed'))
       })
       .catch(() => {
-        if (isStale(seq, userId)) return
-        applyCoverSrc(DEFAULT_COVER)
+        window.$message.error(t('moment.cover.uploadFailed'))
       })
-  }
+      .finally(() => {
+        uploading.value = false
+      })
+  })
+}
 
-  const onChangeCover = () => {
-    if (uploading.value) return
-
-    open({
-      multiple: false,
-      title: t('moment.cover.pickTitle'),
-      filters: [{ name: 'Images', extensions: IMAGE_FILE_EXTENSIONS }]
-    }).then((selected) => {
-      if (!selected || Array.isArray(selected)) return
-
-      const path = selected
-      const fileName = path.replace(/^.*[/\\]/, '') || 'background.jpg'
-      const userId = props.userId
-      uploading.value = true
-
-      readFile(path)
-        .then((bytes) => momentApi.uploadBackground(new Blob([bytes]), fileName))
-        .then((res) => {
-          if (props.userId !== userId) return
-          if (res.code === 0) {
-            return momentApi.getSetting({ userId }).then((settingRes) => {
-              if (props.userId !== userId) return
-              if (settingRes.code === 0 && settingRes.data) {
-                loadSeq++
-                coverCacheKey.value = Date.now()
-                applyBgUrl(settingRes.data.bgUrl || '', loadSeq, userId)
-                window.$message.success(t('moment.cover.uploadSuccess'))
-                return
-              }
-              window.$message.error(settingRes.msg || t('moment.cover.uploadFailed'))
-            })
-          }
-          window.$message.error(res.msg || t('moment.cover.uploadFailed'))
-        })
-        .catch(() => {
-          window.$message.error(t('moment.cover.uploadFailed'))
-        })
-        .finally(() => {
-          uploading.value = false
-        })
-    })
-  }
-
-  watch(
-    () => props.userId,
-    (userId) => {
-      loadSeq++
-      coverCacheKey.value = 0
-      applyCoverSrc(DEFAULT_COVER)
-      if (!userId) return
-      peerInfoStore.get(userId, 'user')
-      fetchSetting()
-    },
-    { immediate: true }
-  )
+watch(
+  () => props.userId,
+  (userId) => {
+    loadSeq++
+    coverCacheKey.value = 0
+    applyCoverSrc(DEFAULT_COVER)
+    if (!userId) return
+    peerInfoStore.get(userId, 'user')
+    fetchSetting()
+  },
+  { immediate: true }
+)
 </script>
 
 <style scoped lang="scss">

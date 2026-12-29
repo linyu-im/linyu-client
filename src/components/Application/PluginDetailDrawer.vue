@@ -107,45 +107,45 @@
 </template>
 
 <script setup lang="ts">
-  import type { PluginCardModel } from '@/types/plugin'
-  import { useI18n } from 'vue-i18n'
+import type { PluginCardModel } from '@/types/plugin'
+import { useI18n } from 'vue-i18n'
 
-  defineProps<{
-    show: boolean
-    item: PluginCardModel | null
-  }>()
+defineProps<{
+  show: boolean
+  item: PluginCardModel | null
+}>()
 
-  const emit = defineEmits<{
-    'update:show': [show: boolean]
-    install: [item: PluginCardModel]
-    export: [item: PluginCardModel]
-    open: [item: PluginCardModel]
-    uninstall: [item: PluginCardModel]
-    toggle: [item: PluginCardModel, enabled: boolean]
-  }>()
+const emit = defineEmits<{
+  'update:show': [show: boolean]
+  install: [item: PluginCardModel]
+  export: [item: PluginCardModel]
+  open: [item: PluginCardModel]
+  uninstall: [item: PluginCardModel]
+  toggle: [item: PluginCardModel, enabled: boolean]
+}>()
 
-  const { t } = useI18n()
+const { t } = useI18n()
 
-  const permissionTitle = (name: string) => {
-    const key = `application.permissions.${name.replace(/\./g, '_')}.title`
-    const value = t(key)
-    return value === key ? name : value
+const permissionTitle = (name: string) => {
+  const key = `application.permissions.${name.replace(/\./g, '_')}.title`
+  const value = t(key)
+  return value === key ? name : value
+}
+
+const permissionDescription = (name: string) => {
+  const key = `application.permissions.${name.replace(/\./g, '_')}.description`
+  const value = t(key)
+  return value === key ? t('application.permissions.defaultDescription') : value
+}
+
+const formatScope = (scope: unknown) => {
+  if (typeof scope === 'string') return scope
+  try {
+    return JSON.stringify(scope)
+  } catch {
+    return ''
   }
-
-  const permissionDescription = (name: string) => {
-    const key = `application.permissions.${name.replace(/\./g, '_')}.description`
-    const value = t(key)
-    return value === key ? t('application.permissions.defaultDescription') : value
-  }
-
-  const formatScope = (scope: unknown) => {
-    if (typeof scope === 'string') return scope
-    try {
-      return JSON.stringify(scope)
-    } catch {
-      return ''
-    }
-  }
+}
 </script>
 
 <style scoped lang="scss">

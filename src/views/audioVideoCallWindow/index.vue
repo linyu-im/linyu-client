@@ -1,9 +1,9 @@
 <script setup lang="ts">
-  import { ShowCurrentWindow } from '@/utils/desktop/window'
+import { ShowCurrentWindow } from '@/utils/desktop/window'
 
-  onMounted(() => {
-    ShowCurrentWindow()
-  })
+onMounted(() => {
+  ShowCurrentWindow()
+})
 </script>
 
 <template>

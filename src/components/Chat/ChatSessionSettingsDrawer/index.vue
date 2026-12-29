@@ -25,37 +25,37 @@
 </template>
 
 <script setup lang="ts">
-  import { SceneType } from '@/constants/common'
-  import ChatSessionGroupSettings from './ChatSessionGroupSettings.vue'
-  import ChatSessionUserSettings from './ChatSessionUserSettings.vue'
-  import type { GroupInfoResult } from '@/types/api/group'
-  import type { User } from '@/types/api/user'
+import { SceneType } from '@/constants/common'
+import ChatSessionGroupSettings from './ChatSessionGroupSettings.vue'
+import ChatSessionUserSettings from './ChatSessionUserSettings.vue'
+import type { GroupInfoResult } from '@/types/api/group'
+import type { User } from '@/types/api/user'
 
-  const props = withDefaults(
-    defineProps<{
-      show: boolean
-      chatId: string
-      sceneType?: SceneType
-      userInfo?: User | null
-      groupInfo?: GroupInfoResult | null
-    }>(),
-    {
-      sceneType: SceneType.User,
-      userInfo: null,
-      groupInfo: null
-    }
-  )
-
-  const emit = defineEmits<{
-    close: []
-    'history-deleted': []
-    'group-dissolved': []
-    'friend-deleted': []
-  }>()
-
-  const onClose = () => {
-    emit('close')
+const props = withDefaults(
+  defineProps<{
+    show: boolean
+    chatId: string
+    sceneType?: SceneType
+    userInfo?: User | null
+    groupInfo?: GroupInfoResult | null
+  }>(),
+  {
+    sceneType: SceneType.User,
+    userInfo: null,
+    groupInfo: null
   }
+)
+
+const emit = defineEmits<{
+  close: []
+  'history-deleted': []
+  'group-dissolved': []
+  'friend-deleted': []
+}>()
+
+const onClose = () => {
+  emit('close')
+}
 </script>
 
 <style scoped lang="scss">

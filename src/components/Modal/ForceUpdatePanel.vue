@@ -54,44 +54,44 @@
 </template>
 
 <script setup lang="ts">
-  import { storeToRefs } from 'pinia'
-  import { useAppUpdateStore } from '@/stores/app/appUpdate'
-  import { useI18n } from 'vue-i18n'
+import { storeToRefs } from 'pinia'
+import { useAppUpdateStore } from '@/stores/app/appUpdate'
+import { useI18n } from 'vue-i18n'
 
-  const visible = defineModel<boolean>('show', { default: false })
+const visible = defineModel<boolean>('show', { default: false })
 
-  const { t } = useI18n()
-  const appUpdateStore = useAppUpdateStore()
-  const { checkResult, stage, progress } = storeToRefs(appUpdateStore)
+const { t } = useI18n()
+const appUpdateStore = useAppUpdateStore()
+const { checkResult, stage, progress } = storeToRefs(appUpdateStore)
 
-  const version = computed(() => checkResult.value?.latestVersion || '')
-  const description = computed(() => checkResult.value?.updateDesc || '')
+const version = computed(() => checkResult.value?.latestVersion || '')
+const description = computed(() => checkResult.value?.updateDesc || '')
 
-  const showProgress = computed(() => stage.value === 'downloading' || stage.value === 'installing')
-  const progressPercent = computed(() => Math.round((progress.value || 0) * 100))
-  const progressStatus = computed(() => 'default' as const)
+const showProgress = computed(() => stage.value === 'downloading' || stage.value === 'installing')
+const progressPercent = computed(() => Math.round((progress.value || 0) * 100))
+const progressStatus = computed(() => 'default' as const)
 
-  const progressText = computed(() => {
-    if (stage.value === 'downloading') return t('update.downloading')
-    if (stage.value === 'installing') return t('update.installing')
-    return ''
+const progressText = computed(() => {
+  if (stage.value === 'downloading') return t('update.downloading')
+  if (stage.value === 'installing') return t('update.installing')
+  return ''
+})
+
+const primaryLabel = computed(() => {
+  if (stage.value === 'error') return t('update.retry')
+  if (stage.value === 'installing') return t('update.installing')
+  return t('update.now')
+})
+
+const onCancel = () => {
+  appUpdateStore.cancelDownload().catch(() => undefined)
+}
+
+const onUpdate = () => {
+  appUpdateStore.updateNow().catch(() => {
+    window.$message?.error(t('update.installFailed'))
   })
-
-  const primaryLabel = computed(() => {
-    if (stage.value === 'error') return t('update.retry')
-    if (stage.value === 'installing') return t('update.installing')
-    return t('update.now')
-  })
-
-  const onCancel = () => {
-    appUpdateStore.cancelDownload().catch(() => undefined)
-  }
-
-  const onUpdate = () => {
-    appUpdateStore.updateNow().catch(() => {
-      window.$message?.error(t('update.installFailed'))
-    })
-  }
+}
 </script>
 
 <style scoped lang="scss">

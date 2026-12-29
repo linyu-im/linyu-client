@@ -99,195 +99,195 @@
 </template>
 
 <script setup lang="ts">
-  import { useI18n } from 'vue-i18n'
-  import { open } from '@tauri-apps/plugin-dialog'
-  import { groupApi } from '@/api'
-  import AvatarCropModal from '@/components/Modal/AvatarCropModal.vue'
-  import { useAvatarStore } from '@/stores/user/avatar'
-  import { useChatStore } from '@/stores/chat/chat'
-  import { usePeerInfoStore } from '@/stores/user/peerInfo'
-  import type { GroupInfoResult } from '@/types/api/group'
-  import { IMAGE_FILE_EXTENSIONS } from '@/utils/file/filePick'
+import { useI18n } from 'vue-i18n'
+import { open } from '@tauri-apps/plugin-dialog'
+import { groupApi } from '@/api'
+import AvatarCropModal from '@/components/Modal/AvatarCropModal.vue'
+import { useAvatarStore } from '@/stores/user/avatar'
+import { useChatStore } from '@/stores/chat/chat'
+import { usePeerInfoStore } from '@/stores/user/peerInfo'
+import type { GroupInfoResult } from '@/types/api/group'
+import { IMAGE_FILE_EXTENSIONS } from '@/utils/file/filePick'
 
-  const visible = defineModel<boolean>('show', { default: false })
+const visible = defineModel<boolean>('show', { default: false })
 
-  const props = defineProps<{
-    groupInfo: GroupInfoResult
-  }>()
+const props = defineProps<{
+  groupInfo: GroupInfoResult
+}>()
 
-  const { t } = useI18n()
-  const avatarStore = useAvatarStore()
-  const peerInfoStore = usePeerInfoStore()
-  const chatStore = useChatStore()
+const { t } = useI18n()
+const avatarStore = useAvatarStore()
+const peerInfoStore = usePeerInfoStore()
+const chatStore = useChatStore()
 
-  const groupNameMax = 36
-  const introMax = 200
-  const saving = ref(false)
-  const showAvatarCrop = ref(false)
-  const avatarCropPath = ref('')
-  const avatarPreviewSrc = ref('')
-  const avatarUploading = ref(false)
+const groupNameMax = 36
+const introMax = 200
+const saving = ref(false)
+const showAvatarCrop = ref(false)
+const avatarCropPath = ref('')
+const avatarPreviewSrc = ref('')
+const avatarUploading = ref(false)
 
-  let avatarPreviewObjectUrl = ''
+let avatarPreviewObjectUrl = ''
 
-  interface GroupProfileForm {
-    name: string
-    describe: string
-    tags: string[]
+interface GroupProfileForm {
+  name: string
+  describe: string
+  tags: string[]
+}
+
+const form = ref<GroupProfileForm>({
+  name: '',
+  describe: '',
+  tags: []
+})
+const tagDraft = ref('')
+
+const fillForm = () => {
+  form.value = {
+    name: props.groupInfo.info.name ?? '',
+    describe: props.groupInfo.info.describe?.trim() ?? '',
+    tags: []
   }
+}
 
-  const form = ref<GroupProfileForm>({
+const introLength = computed(() => form.value.describe.length)
+
+const revokeAvatarPreviewObjectUrl = () => {
+  if (!avatarPreviewObjectUrl) return
+  URL.revokeObjectURL(avatarPreviewObjectUrl)
+  avatarPreviewObjectUrl = ''
+}
+
+const resetForm = () => {
+  form.value = {
     name: '',
     describe: '',
     tags: []
-  })
-  const tagDraft = ref('')
-
-  const fillForm = () => {
-    form.value = {
-      name: props.groupInfo.info.name ?? '',
-      describe: props.groupInfo.info.describe?.trim() ?? '',
-      tags: []
-    }
   }
+  revokeAvatarPreviewObjectUrl()
+  avatarPreviewSrc.value = ''
+  avatarCropPath.value = ''
+  showAvatarCrop.value = false
+  avatarUploading.value = false
+  saving.value = false
+  tagDraft.value = ''
+}
 
-  const introLength = computed(() => form.value.describe.length)
-
-  const revokeAvatarPreviewObjectUrl = () => {
-    if (!avatarPreviewObjectUrl) return
-    URL.revokeObjectURL(avatarPreviewObjectUrl)
-    avatarPreviewObjectUrl = ''
-  }
-
-  const resetForm = () => {
-    form.value = {
-      name: '',
-      describe: '',
-      tags: []
-    }
-    revokeAvatarPreviewObjectUrl()
-    avatarPreviewSrc.value = ''
-    avatarCropPath.value = ''
-    showAvatarCrop.value = false
-    avatarUploading.value = false
-    saving.value = false
+const addTag = () => {
+  const tag = tagDraft.value.trim()
+  if (!tag || form.value.tags.includes(tag)) {
     tagDraft.value = ''
+    return
+  }
+  form.value.tags = [...form.value.tags, tag]
+  tagDraft.value = ''
+}
+
+const removeTag = (index: number) => {
+  form.value.tags = form.value.tags.filter((_, i) => i !== index)
+}
+
+const onClose = () => {
+  visible.value = false
+}
+
+const onCancel = () => {
+  onClose()
+}
+
+const onSave = () => {
+  if (saving.value || avatarUploading.value) return
+
+  const name = form.value.name.trim()
+  if (!name) {
+    window.$message.error(t('message.chatSettings.group.nameRequired'))
+    return
   }
 
-  const addTag = () => {
-    const tag = tagDraft.value.trim()
-    if (!tag || form.value.tags.includes(tag)) {
-      tagDraft.value = ''
-      return
-    }
-    form.value.tags = [...form.value.tags, tag]
-    tagDraft.value = ''
-  }
-
-  const removeTag = (index: number) => {
-    form.value.tags = form.value.tags.filter((_, i) => i !== index)
-  }
-
-  const onClose = () => {
-    visible.value = false
-  }
-
-  const onCancel = () => {
-    onClose()
-  }
-
-  const onSave = () => {
-    if (saving.value || avatarUploading.value) return
-
-    const name = form.value.name.trim()
-    if (!name) {
-      window.$message.error(t('message.chatSettings.group.nameRequired'))
-      return
-    }
-
-    saving.value = true
-    groupApi
-      .updateInfo({
-        groupId: props.groupInfo.info.id,
-        name: form.value.name.trim(),
-        describe: form.value.describe.trim(),
-        tag: form.value.tags.join(',')
-      })
-      .then((res) => {
-        if (res.code === 0) {
-          peerInfoStore.refreshGroup(props.groupInfo.info.id)
-          chatStore.refreshList()
-          window.$message.success(t('editProfile.saveSuccess'))
-          visible.value = false
-          return
-        }
-        window.$message.error(res.msg)
-      })
-      .catch(() => {
-        window.$message.error(t('editProfile.saveFailed'))
-      })
-      .finally(() => {
-        saving.value = false
-      })
-  }
-
-  const onAvatarClick = () => {
-    open({
-      multiple: false,
-      title: t('avatarCrop.pickTitle'),
-      filters: [{ name: 'Images', extensions: IMAGE_FILE_EXTENSIONS }]
-    }).then((selected) => {
-      if (!selected || Array.isArray(selected)) return
-      avatarCropPath.value = selected
-      showAvatarCrop.value = true
+  saving.value = true
+  groupApi
+    .updateInfo({
+      groupId: props.groupInfo.info.id,
+      name: form.value.name.trim(),
+      describe: form.value.describe.trim(),
+      tag: form.value.tags.join(',')
     })
-  }
+    .then((res) => {
+      if (res.code === 0) {
+        peerInfoStore.refreshGroup(props.groupInfo.info.id)
+        chatStore.refreshList()
+        window.$message.success(t('editProfile.saveSuccess'))
+        visible.value = false
+        return
+      }
+      window.$message.error(res.msg)
+    })
+    .catch(() => {
+      window.$message.error(t('editProfile.saveFailed'))
+    })
+    .finally(() => {
+      saving.value = false
+    })
+}
 
-  const bustCache = (url: string) => {
-    if (!url) return url
-    return url + (url.includes('?') ? '&' : '?') + '_t=' + Date.now()
-  }
+const onAvatarClick = () => {
+  open({
+    multiple: false,
+    title: t('avatarCrop.pickTitle'),
+    filters: [{ name: 'Images', extensions: IMAGE_FILE_EXTENSIONS }]
+  }).then((selected) => {
+    if (!selected || Array.isArray(selected)) return
+    avatarCropPath.value = selected
+    showAvatarCrop.value = true
+  })
+}
 
-  const onAvatarSave = (blob: Blob) => {
-    if (avatarUploading.value) return
-    avatarUploading.value = true
-    revokeAvatarPreviewObjectUrl()
-    avatarPreviewObjectUrl = URL.createObjectURL(blob)
-    avatarPreviewSrc.value = avatarPreviewObjectUrl
+const bustCache = (url: string) => {
+  if (!url) return url
+  return url + (url.includes('?') ? '&' : '?') + '_t=' + Date.now()
+}
 
-    groupApi
-      .uploadAvatar(blob, props.groupInfo.info.id)
-      .then((res) => {
-        if (res.code === 0 && res.data) {
-          revokeAvatarPreviewObjectUrl()
-          return avatarStore.updateAvatarFromRemote('group', props.groupInfo.info.id, res.data).then((url) => {
-            if (url) {
-              avatarPreviewSrc.value = bustCache(url)
-            }
-          })
-        }
-        window.$message.error(res.msg)
-      })
-      .catch(() => {
-        nextTick(() => {
-          window.$message.error(t('avatarCrop.uploadFailed'))
+const onAvatarSave = (blob: Blob) => {
+  if (avatarUploading.value) return
+  avatarUploading.value = true
+  revokeAvatarPreviewObjectUrl()
+  avatarPreviewObjectUrl = URL.createObjectURL(blob)
+  avatarPreviewSrc.value = avatarPreviewObjectUrl
+
+  groupApi
+    .uploadAvatar(blob, props.groupInfo.info.id)
+    .then((res) => {
+      if (res.code === 0 && res.data) {
+        revokeAvatarPreviewObjectUrl()
+        return avatarStore.updateAvatarFromRemote('group', props.groupInfo.info.id, res.data).then((url) => {
+          if (url) {
+            avatarPreviewSrc.value = bustCache(url)
+          }
         })
+      }
+      window.$message.error(res.msg)
+    })
+    .catch(() => {
+      nextTick(() => {
+        window.$message.error(t('avatarCrop.uploadFailed'))
       })
-      .finally(() => {
-        avatarUploading.value = false
-      })
+    })
+    .finally(() => {
+      avatarUploading.value = false
+    })
+}
+
+onBeforeUnmount(() => {
+  revokeAvatarPreviewObjectUrl()
+})
+
+watch(visible, (show) => {
+  if (show) {
+    tagDraft.value = ''
+    fillForm()
   }
-
-  onBeforeUnmount(() => {
-    revokeAvatarPreviewObjectUrl()
-  })
-
-  watch(visible, (show) => {
-    if (show) {
-      tagDraft.value = ''
-      fillForm()
-    }
-  })
+})
 </script>
 
 <style scoped lang="scss">

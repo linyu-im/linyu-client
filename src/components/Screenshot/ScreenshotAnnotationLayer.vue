@@ -131,31 +131,31 @@
 </template>
 
 <script setup lang="ts">
-  import { getMosaicRadius, getMosaicStampPoints } from '@/utils/screenshot/screenshotMosaic'
-  import type { AnnotationStrokeStyle, Line, Point, Rect, ScreenshotAnnotation } from '@/types/screenshot'
+import { getMosaicRadius, getMosaicStampPoints } from '@/utils/screenshot/screenshotMosaic'
+import type { AnnotationStrokeStyle, Line, Point, Rect, ScreenshotAnnotation } from '@/types/screenshot'
 
-  interface Props {
-    annotations: ScreenshotAnnotation[]
-    draftRect?: Rect | null
-    draftLine?: Line | null
-    draftPath?: Point[] | null
-    draftPathMode?: 'brush' | 'mosaic' | null
-    draftStyle?: AnnotationStrokeStyle | null
-  }
+interface Props {
+  annotations: ScreenshotAnnotation[]
+  draftRect?: Rect | null
+  draftLine?: Line | null
+  draftPath?: Point[] | null
+  draftPathMode?: 'brush' | 'mosaic' | null
+  draftStyle?: AnnotationStrokeStyle | null
+}
 
-  const props = withDefaults(defineProps<Props>(), {
-    draftRect: null,
-    draftLine: null,
-    draftPath: null,
-    draftPathMode: null,
-    draftStyle: null
-  })
+const props = withDefaults(defineProps<Props>(), {
+  draftRect: null,
+  draftLine: null,
+  draftPath: null,
+  draftPathMode: null,
+  draftStyle: null
+})
 
-  const arrowAnnotations = computed(() => props.annotations.filter((item) => item.type === 'arrow'))
+const arrowAnnotations = computed(() => props.annotations.filter((item) => item.type === 'arrow'))
 
-  const toPolylinePoints = (points: Point[]) => points.map((point) => `${point.x},${point.y}`).join(' ')
+const toPolylinePoints = (points: Point[]) => points.map((point) => `${point.x},${point.y}`).join(' ')
 
-  const toTextLines = (content: string) => content.split('\n')
+const toTextLines = (content: string) => content.split('\n')
 </script>
 
 <style lang="scss" scoped>

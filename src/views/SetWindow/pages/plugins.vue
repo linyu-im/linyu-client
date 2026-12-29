@@ -96,72 +96,72 @@
 </template>
 
 <script setup lang="ts">
-  import SettingCard from '@/components/Set/SettingCard.vue'
-  import SettingRow from '@/components/Set/SettingRow.vue'
-  import * as pluginService from '@/services/pluginService'
-  import { useHomeTabStore } from '@/stores/app/homeTab'
-  import { usePluginStore } from '@/stores/app/plugin'
-  import { createPluginUiWindow, openAndFocusWindow } from '@/utils/desktop/window'
-  import { HOME_WINDOW_LABEL } from '@/constants/window'
-  import { useI18n } from 'vue-i18n'
+import SettingCard from '@/components/Set/SettingCard.vue'
+import SettingRow from '@/components/Set/SettingRow.vue'
+import * as pluginService from '@/services/pluginService'
+import { useHomeTabStore } from '@/stores/app/homeTab'
+import { usePluginStore } from '@/stores/app/plugin'
+import { createPluginUiWindow, openAndFocusWindow } from '@/utils/desktop/window'
+import { HOME_WINDOW_LABEL } from '@/constants/window'
+import { useI18n } from 'vue-i18n'
 
-  interface SettingsPluginItem {
-    id: string
-    name: string
-    version: string
-    description: string
-    iconUrl: string
-    enabled: boolean
-    local: boolean
-    busy: boolean
-  }
+interface SettingsPluginItem {
+  id: string
+  name: string
+  version: string
+  description: string
+  iconUrl: string
+  enabled: boolean
+  local: boolean
+  busy: boolean
+}
 
-  const { t } = useI18n()
-  const pluginStore = usePluginStore()
-  const homeTabStore = useHomeTabStore()
-  const pluginSystemPath = ref('')
+const { t } = useI18n()
+const pluginStore = usePluginStore()
+const homeTabStore = useHomeTabStore()
+const pluginSystemPath = ref('')
 
-  const allPlugins = computed<SettingsPluginItem[]>(() =>
-    pluginStore.installedPlugins.map((plugin) => ({
-      id: plugin.id,
-      name: plugin.name,
-      version: plugin.version,
-      description: plugin.description,
-      iconUrl: plugin.iconUrl,
-      enabled: plugin.enabled,
-      local: plugin.source === 'development' || plugin.source === 'local',
-      busy: pluginStore.operationIds.includes(plugin.id)
-    }))
-  )
+const allPlugins = computed<SettingsPluginItem[]>(() =>
+  pluginStore.installedPlugins.map((plugin) => ({
+    id: plugin.id,
+    name: plugin.name,
+    version: plugin.version,
+    description: plugin.description,
+    iconUrl: plugin.iconUrl,
+    enabled: plugin.enabled,
+    local: plugin.source === 'development' || plugin.source === 'local',
+    busy: pluginStore.operationIds.includes(plugin.id)
+  }))
+)
 
-  const onOpenPluginCenter = () => {
-    homeTabStore.navigateTo('application')
-    openAndFocusWindow(HOME_WINDOW_LABEL)
-  }
+const onOpenPluginCenter = () => {
+  homeTabStore.navigateTo('application')
+  openAndFocusWindow(HOME_WINDOW_LABEL)
+}
 
-  const onTogglePlugin = (plugin: SettingsPluginItem, enabled: boolean) => {
-    pluginStore.setPluginEnabled(plugin.id, enabled).catch((error) => window.$message.error(String(error)))
-  }
+const onTogglePlugin = (plugin: SettingsPluginItem, enabled: boolean) => {
+  pluginStore.setPluginEnabled(plugin.id, enabled).catch((error) => window.$message.error(String(error)))
+}
 
-  const onOpenPlugin = (plugin: SettingsPluginItem) => {
-    const installed = pluginStore.installedPlugins.find((item) => item.id === plugin.id)
-    if (!installed) return
-    createPluginUiWindow(installed).catch((error) => window.$message.error(String(error)))
-  }
+const onOpenPlugin = (plugin: SettingsPluginItem) => {
+  const installed = pluginStore.installedPlugins.find((item) => item.id === plugin.id)
+  if (!installed) return
+  createPluginUiWindow(installed).catch((error) => window.$message.error(String(error)))
+}
 
-  const onRemovePlugin = (plugin: SettingsPluginItem) => {
-    pluginStore.uninstallPlugin(plugin.id).catch((error) => window.$message.error(String(error)))
-  }
+const onRemovePlugin = (plugin: SettingsPluginItem) => {
+  pluginStore.uninstallPlugin(plugin.id).catch((error) => window.$message.error(String(error)))
+}
 
-  onMounted(() => {
-    pluginService
-      .getSystemInfo()
-      .then((info) => {
-        pluginSystemPath.value = info.rootPath
-      })
-      .catch((error) => window.$message.error(String(error)))
-    pluginStore.refresh().catch((error) => window.$message.error(String(error)))
-  })
+onMounted(() => {
+  pluginService
+    .getSystemInfo()
+    .then((info) => {
+      pluginSystemPath.value = info.rootPath
+    })
+    .catch((error) => window.$message.error(String(error)))
+  pluginStore.refresh().catch((error) => window.$message.error(String(error)))
+})
 </script>
 
 <style scoped lang="scss">

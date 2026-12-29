@@ -90,72 +90,72 @@
 </template>
 
 <script setup lang="ts">
-  import { useI18n } from 'vue-i18n'
-  import SvgIconButton from '@/components/SvgIconButton.vue'
-  import { SCREENSHOT_STYLE_TOOLS } from '@/constants/screenshot'
-  import ScreenshotMosaicOptions from './ScreenshotMosaicOptions.vue'
-  import ScreenshotStrokeOptions from './ScreenshotStrokeOptions.vue'
-  import type { ScreenshotTool } from '@/types/screenshot'
+import { useI18n } from 'vue-i18n'
+import SvgIconButton from '@/components/SvgIconButton.vue'
+import { SCREENSHOT_STYLE_TOOLS } from '@/constants/screenshot'
+import ScreenshotMosaicOptions from './ScreenshotMosaicOptions.vue'
+import ScreenshotStrokeOptions from './ScreenshotStrokeOptions.vue'
+import type { ScreenshotTool } from '@/types/screenshot'
 
-  interface DrawToolItem {
-    id: string
-    tool: ScreenshotTool
-    titleKey: string
+interface DrawToolItem {
+  id: string
+  tool: ScreenshotTool
+  titleKey: string
+}
+
+interface Props {
+  activeTool: ScreenshotTool
+  canUndo?: boolean
+  canRedo?: boolean
+  strokeWidth: number
+  strokeColor: string
+}
+
+const props = withDefaults(defineProps<Props>(), {
+  canUndo: false,
+  canRedo: false
+})
+
+const emit = defineEmits<{
+  'update:activeTool': [tool: ScreenshotTool]
+  'update:strokeWidth': [value: number]
+  'update:strokeColor': [value: string]
+  undo: []
+  redo: []
+  download: []
+  cancel: []
+  confirm: []
+}>()
+
+const { t } = useI18n()
+const iconSize = '58%'
+
+const drawTools: DrawToolItem[] = [
+  { id: 'move', tool: 'move', titleKey: 'screenshot.tools.move' },
+  { id: 'rectangle', tool: 'rectangle', titleKey: 'screenshot.tools.rectangle' },
+  { id: 'arrow-diagonal', tool: 'arrow', titleKey: 'screenshot.tools.arrow' },
+  { id: 'brush', tool: 'brush', titleKey: 'screenshot.tools.brush' },
+  { id: 'text-a', tool: 'text', titleKey: 'screenshot.tools.text' },
+  { id: 'mosaic', tool: 'mosaic', titleKey: 'screenshot.tools.mosaic' }
+]
+
+const showStrokeOptions = computed(() =>
+  SCREENSHOT_STYLE_TOOLS.includes(props.activeTool as (typeof SCREENSHOT_STYLE_TOOLS)[number])
+)
+
+const showMosaicOptions = computed(() => props.activeTool === 'mosaic')
+
+const strokeOptionsAnchorLeft = computed(() => {
+  const offsets: Partial<Record<ScreenshotTool, number>> = {
+    rectangle: 34,
+    arrow: 68,
+    brush: 102,
+    text: 136
   }
+  return offsets[props.activeTool] ?? 34
+})
 
-  interface Props {
-    activeTool: ScreenshotTool
-    canUndo?: boolean
-    canRedo?: boolean
-    strokeWidth: number
-    strokeColor: string
-  }
-
-  const props = withDefaults(defineProps<Props>(), {
-    canUndo: false,
-    canRedo: false
-  })
-
-  const emit = defineEmits<{
-    'update:activeTool': [tool: ScreenshotTool]
-    'update:strokeWidth': [value: number]
-    'update:strokeColor': [value: string]
-    undo: []
-    redo: []
-    download: []
-    cancel: []
-    confirm: []
-  }>()
-
-  const { t } = useI18n()
-  const iconSize = '58%'
-
-  const drawTools: DrawToolItem[] = [
-    { id: 'move', tool: 'move', titleKey: 'screenshot.tools.move' },
-    { id: 'rectangle', tool: 'rectangle', titleKey: 'screenshot.tools.rectangle' },
-    { id: 'arrow-diagonal', tool: 'arrow', titleKey: 'screenshot.tools.arrow' },
-    { id: 'brush', tool: 'brush', titleKey: 'screenshot.tools.brush' },
-    { id: 'text-a', tool: 'text', titleKey: 'screenshot.tools.text' },
-    { id: 'mosaic', tool: 'mosaic', titleKey: 'screenshot.tools.mosaic' }
-  ]
-
-  const showStrokeOptions = computed(() =>
-    SCREENSHOT_STYLE_TOOLS.includes(props.activeTool as (typeof SCREENSHOT_STYLE_TOOLS)[number])
-  )
-
-  const showMosaicOptions = computed(() => props.activeTool === 'mosaic')
-
-  const strokeOptionsAnchorLeft = computed(() => {
-    const offsets: Partial<Record<ScreenshotTool, number>> = {
-      rectangle: 34,
-      arrow: 68,
-      brush: 102,
-      text: 136
-    }
-    return offsets[props.activeTool] ?? 34
-  })
-
-  const mosaicOptionsAnchorLeft = 170
+const mosaicOptionsAnchorLeft = 170
 </script>
 
 <style lang="scss" scoped>

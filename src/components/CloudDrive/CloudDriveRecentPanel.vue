@@ -107,263 +107,261 @@
 </template>
 
 <script setup lang="ts">
-  import {
-    clearSpaceRecentAccess,
-    deleteSpaceRecentAccessByIds,
-    querySpaceRecentAccessByUser,
-    type DbSpaceRecentAccess
-  } from '@/db/spaceRecentAccess'
-  import { useUserStore } from '@/stores/user/user'
-  import { createFilePreviewWindow } from '@/utils/desktop/window'
-  import { getDriveListFileIconUrl } from '@/utils/file/fileIcon'
-  import {
-    formatPreviewLimit,
-    isFilePreviewTooLarge,
-    normalizeFileExtension,
-    resolveFilePreviewConfig
-  } from '@/utils/file/filePreview'
-  import { recordSpaceFileRecentAccess } from '@/utils/file/spaceRecentAccess'
-  import type { DropdownOption } from 'naive-ui'
-  import { useI18n } from 'vue-i18n'
+import {
+  clearSpaceRecentAccess,
+  deleteSpaceRecentAccessByIds,
+  querySpaceRecentAccessByUser,
+  type DbSpaceRecentAccess
+} from '@/db/spaceRecentAccess'
+import { useUserStore } from '@/stores/user/user'
+import { createFilePreviewWindow } from '@/utils/desktop/window'
+import { getDriveListFileIconUrl } from '@/utils/file/fileIcon'
+import {
+  formatPreviewLimit,
+  isFilePreviewTooLarge,
+  normalizeFileExtension,
+  resolveFilePreviewConfig
+} from '@/utils/file/filePreview'
+import { recordSpaceFileRecentAccess } from '@/utils/file/spaceRecentAccess'
+import type { DropdownOption } from 'naive-ui'
+import { useI18n } from 'vue-i18n'
 
-  interface Props {
-    searchKeyword?: string
+interface Props {
+  searchKeyword?: string
+}
+
+const props = withDefaults(defineProps<Props>(), {
+  searchKeyword: ''
+})
+
+const { t } = useI18n()
+const dialog = useDialog()
+const userStore = useUserStore()
+
+const IMAGE_EXTS = new Set(['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'svg', 'ico', 'heic', 'heif'])
+const ARCHIVE_EXTS = new Set(['zip', 'rar', '7z', 'tar', 'gz', 'tgz', 'bz2', 'xz'])
+
+const itemList = ref<DbSpaceRecentAccess[]>([])
+const listLoading = ref(false)
+const removing = ref(false)
+const clearing = ref(false)
+const selectedIds = ref(new Set<string>())
+
+const filteredItems = computed(() => {
+  const keyword = props.searchKeyword.trim().toLowerCase()
+  if (!keyword) return itemList.value
+  return itemList.value.filter((item) => item.fileName.toLowerCase().includes(keyword))
+})
+
+const showEmpty = computed(() => !listLoading.value && filteredItems.value.length === 0)
+const hasSelection = computed(() => selectedIds.value.size > 0)
+const allSelected = computed(() => {
+  const list = filteredItems.value
+  return list.length > 0 && list.every((item) => selectedIds.value.has(item.spaceFileId))
+})
+const someSelected = computed(() => filteredItems.value.some((item) => selectedIds.value.has(item.spaceFileId)))
+
+const rowMoreOptions = computed<DropdownOption[]>(() => [
+  { label: () => t('drive.recent.actions.preview'), key: 'preview' },
+  {
+    label: () => t('drive.recent.actions.remove'),
+    key: 'remove',
+    props: { class: 'cloud-drive-recent__menu-item--danger' }
   }
+])
 
-  const props = withDefaults(defineProps<Props>(), {
-    searchKeyword: ''
-  })
+const formatBytes = (bytes: number) => {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B'
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`
+  if (bytes < 1024 * 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024 / 1024).toFixed(1)} GB`
+  return `${(bytes / 1024 / 1024 / 1024 / 1024).toFixed(1)} TB`
+}
 
-  const { t } = useI18n()
-  const dialog = useDialog()
-  const userStore = useUserStore()
+const fileIconSrc = (item: DbSpaceRecentAccess) => getDriveListFileIconUrl(item.fileName, false)
 
-  const IMAGE_EXTS = new Set(['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'svg', 'ico', 'heic', 'heif'])
-  const ARCHIVE_EXTS = new Set(['zip', 'rar', '7z', 'tar', 'gz', 'tgz', 'bz2', 'xz'])
+const getSizeLabel = (item: DbSpaceRecentAccess) => formatBytes(item.fileSize)
 
-  const itemList = ref<DbSpaceRecentAccess[]>([])
-  const listLoading = ref(false)
-  const removing = ref(false)
-  const clearing = ref(false)
-  const selectedIds = ref(new Set<string>())
+const getFileTypeLabel = (item: DbSpaceRecentAccess) => {
+  const ext = (item.fileType || normalizeFileExtension(item.fileName, item.fileType) || '').trim().toLowerCase()
+  if (!ext) return t('drive.files.types.file')
+  if (IMAGE_EXTS.has(ext)) return t('drive.files.types.image')
+  if (ext === 'pdf') return t('drive.files.types.pdf')
+  if (ARCHIVE_EXTS.has(ext)) return t('drive.files.types.archive')
+  return ext.toUpperCase()
+}
 
-  const filteredItems = computed(() => {
-    const keyword = props.searchKeyword.trim().toLowerCase()
-    if (!keyword) return itemList.value
-    return itemList.value.filter((item) => item.fileName.toLowerCase().includes(keyword))
-  })
+const formatPreviewedAt = (iso: string) => {
+  if (!iso) return ''
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return iso
+  const pad = (value: number) => String(value).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
 
-  const showEmpty = computed(() => !listLoading.value && filteredItems.value.length === 0)
-  const hasSelection = computed(() => selectedIds.value.size > 0)
-  const allSelected = computed(() => {
-    const list = filteredItems.value
-    return list.length > 0 && list.every((item) => selectedIds.value.has(item.spaceFileId))
-  })
-  const someSelected = computed(() => filteredItems.value.some((item) => selectedIds.value.has(item.spaceFileId)))
-
-  const rowMoreOptions = computed<DropdownOption[]>(() => [
-    { label: () => t('drive.recent.actions.preview'), key: 'preview' },
-    {
-      label: () => t('drive.recent.actions.remove'),
-      key: 'remove',
-      props: { class: 'cloud-drive-recent__menu-item--danger' }
-    }
-  ])
-
-  const formatBytes = (bytes: number) => {
-    if (!Number.isFinite(bytes) || bytes <= 0) return '0 B'
-    if (bytes < 1024) return `${bytes} B`
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-    if (bytes < 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`
-    if (bytes < 1024 * 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024 / 1024).toFixed(1)} GB`
-    return `${(bytes / 1024 / 1024 / 1024 / 1024).toFixed(1)} TB`
+const fetchList = () => {
+  const userId = userStore.authInfo.userId
+  if (!userId) {
+    itemList.value = []
+    return
   }
-
-  const fileIconSrc = (item: DbSpaceRecentAccess) => getDriveListFileIconUrl(item.fileName, false)
-
-  const getSizeLabel = (item: DbSpaceRecentAccess) => formatBytes(item.fileSize)
-
-  const getFileTypeLabel = (item: DbSpaceRecentAccess) => {
-    const ext = (item.fileType || normalizeFileExtension(item.fileName, item.fileType) || '').trim().toLowerCase()
-    if (!ext) return t('drive.files.types.file')
-    if (IMAGE_EXTS.has(ext)) return t('drive.files.types.image')
-    if (ext === 'pdf') return t('drive.files.types.pdf')
-    if (ARCHIVE_EXTS.has(ext)) return t('drive.files.types.archive')
-    return ext.toUpperCase()
-  }
-
-  const formatPreviewedAt = (iso: string) => {
-    if (!iso) return ''
-    const date = new Date(iso)
-    if (Number.isNaN(date.getTime())) return iso
-    const pad = (value: number) => String(value).padStart(2, '0')
-    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
-  }
-
-  const fetchList = () => {
-    const userId = userStore.authInfo.userId
-    if (!userId) {
+  listLoading.value = true
+  querySpaceRecentAccessByUser(userId)
+    .then((rows) => {
+      itemList.value = rows
+      selectedIds.value = new Set()
+    })
+    .catch(() => {
       itemList.value = []
-      return
-    }
-    listLoading.value = true
-    querySpaceRecentAccessByUser(userId)
-      .then((rows) => {
-        itemList.value = rows
-        selectedIds.value = new Set()
-      })
-      .catch(() => {
-        itemList.value = []
-      })
-      .finally(() => {
-        listLoading.value = false
-      })
-  }
-
-  const toggleSelect = (id: string) => {
-    const next = new Set(selectedIds.value)
-    if (next.has(id)) next.delete(id)
-    else next.add(id)
-    selectedIds.value = next
-  }
-
-  const setSelected = (id: string, checked: boolean) => {
-    const next = new Set(selectedIds.value)
-    if (checked) next.add(id)
-    else next.delete(id)
-    selectedIds.value = next
-  }
-
-  const setAllSelected = (checked: boolean) => {
-    const next = new Set(selectedIds.value)
-    for (const item of filteredItems.value) {
-      if (checked) next.add(item.spaceFileId)
-      else next.delete(item.spaceFileId)
-    }
-    selectedIds.value = next
-  }
-
-  const onPreviewClick = (item: DbSpaceRecentAccess) => {
-    const config = resolveFilePreviewConfig(item.fileName, item.fileType)
-    if (!config) {
-      const extension = normalizeFileExtension(item.fileName, item.fileType)
-      window.$message.warning(
-        extension === 'doc' ? t('filePreview.legacyWordUnsupported') : t('filePreview.unsupported')
-      )
-      return
-    }
-    if (isFilePreviewTooLarge(Number(item.fileSize), config)) {
-      window.$message.warning(t('filePreview.tooLargeHint', { limit: formatPreviewLimit(config.maxBytes) }))
-      return
-    }
-    if (!item.physicalStoragePath) {
-      window.$message.error(t('filePreview.invalidUrl'))
-      return
-    }
-
-    createFilePreviewWindow({
-      id: item.spaceFileId,
-      name: item.fileName,
-      url: item.physicalStoragePath,
-      type: config.extension,
-      size: Number(item.fileSize) || 0
     })
-      .then(() =>
-        recordSpaceFileRecentAccess(userStore.authInfo.userId, {
-          id: item.spaceFileId,
-          fileName: item.fileName,
-          fileType: item.fileType,
-          fileSize: item.fileSize,
-          physicalStoragePath: item.physicalStoragePath,
-          parentId: item.parentId,
-          path: item.path
-        })
-      )
-      .then(() => fetchList())
-      .catch(() => {
-        window.$message.error(t('filePreview.openFailed'))
-      })
-  }
-
-  const removeItems = (spaceFileIds: string[]) => {
-    const userId = userStore.authInfo.userId
-    if (!userId || spaceFileIds.length === 0) return Promise.resolve()
-    removing.value = true
-    return deleteSpaceRecentAccessByIds(userId, spaceFileIds)
-      .then(() => {
-        selectedIds.value = new Set()
-        fetchList()
-        window.$message.success(t('drive.recent.remove.success'))
-      })
-      .catch(() => {})
-      .finally(() => {
-        removing.value = false
-      })
-  }
-
-  const confirmRemoveSelected = () => {
-    const ids = [...selectedIds.value]
-    if (ids.length === 0 || removing.value) return
-
-    dialog.warning({
-      title: t('drive.recent.remove.confirmTitle'),
-      content: t('drive.recent.remove.confirmContent', { count: ids.length }),
-      positiveText: t('drive.recent.remove.confirm'),
-      negativeText: t('drive.recent.remove.cancel'),
-      showIcon: false,
-      positiveButtonProps: { type: 'error' },
-      negativeButtonProps: { ghost: false, size: 'small' },
-      onPositiveClick: () => removeItems(ids)
+    .finally(() => {
+      listLoading.value = false
     })
+}
+
+const toggleSelect = (id: string) => {
+  const next = new Set(selectedIds.value)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
+  selectedIds.value = next
+}
+
+const setSelected = (id: string, checked: boolean) => {
+  const next = new Set(selectedIds.value)
+  if (checked) next.add(id)
+  else next.delete(id)
+  selectedIds.value = next
+}
+
+const setAllSelected = (checked: boolean) => {
+  const next = new Set(selectedIds.value)
+  for (const item of filteredItems.value) {
+    if (checked) next.add(item.spaceFileId)
+    else next.delete(item.spaceFileId)
+  }
+  selectedIds.value = next
+}
+
+const onPreviewClick = (item: DbSpaceRecentAccess) => {
+  const config = resolveFilePreviewConfig(item.fileName, item.fileType)
+  if (!config) {
+    const extension = normalizeFileExtension(item.fileName, item.fileType)
+    window.$message.warning(extension === 'doc' ? t('filePreview.legacyWordUnsupported') : t('filePreview.unsupported'))
+    return
+  }
+  if (isFilePreviewTooLarge(Number(item.fileSize), config)) {
+    window.$message.warning(t('filePreview.tooLargeHint', { limit: formatPreviewLimit(config.maxBytes) }))
+    return
+  }
+  if (!item.physicalStoragePath) {
+    window.$message.error(t('filePreview.invalidUrl'))
+    return
   }
 
-  const confirmClearRecent = () => {
-    const userId = userStore.authInfo.userId
-    if (!userId || itemList.value.length === 0 || clearing.value) return
-
-    dialog.warning({
-      title: t('drive.recent.clear.confirmTitle'),
-      content: t('drive.recent.clear.confirmContent'),
-      positiveText: t('drive.recent.clear.confirm'),
-      negativeText: t('drive.recent.clear.cancel'),
-      showIcon: false,
-      positiveButtonProps: { type: 'error' },
-      negativeButtonProps: { ghost: false, size: 'small' },
-      onPositiveClick: () => {
-        clearing.value = true
-        return clearSpaceRecentAccess(userId)
-          .then(() => {
-            selectedIds.value = new Set()
-            itemList.value = []
-            window.$message.success(t('drive.recent.clear.success'))
-          })
-          .catch(() => {})
-          .finally(() => {
-            clearing.value = false
-          })
-      }
-    })
-  }
-
-  const onRowMoreSelect = (key: string | number, item: DbSpaceRecentAccess) => {
-    if (key === 'preview') {
-      onPreviewClick(item)
-      return
-    }
-    if (key === 'remove') {
-      removeItems([item.spaceFileId])
-    }
-  }
-
-  watch(
-    () => userStore.authInfo.userId,
-    () => fetchList(),
-    { immediate: true }
-  )
-
-  onActivated(() => {
-    fetchList()
+  createFilePreviewWindow({
+    id: item.spaceFileId,
+    name: item.fileName,
+    url: item.physicalStoragePath,
+    type: config.extension,
+    size: Number(item.fileSize) || 0
   })
+    .then(() =>
+      recordSpaceFileRecentAccess(userStore.authInfo.userId, {
+        id: item.spaceFileId,
+        fileName: item.fileName,
+        fileType: item.fileType,
+        fileSize: item.fileSize,
+        physicalStoragePath: item.physicalStoragePath,
+        parentId: item.parentId,
+        path: item.path
+      })
+    )
+    .then(() => fetchList())
+    .catch(() => {
+      window.$message.error(t('filePreview.openFailed'))
+    })
+}
+
+const removeItems = (spaceFileIds: string[]) => {
+  const userId = userStore.authInfo.userId
+  if (!userId || spaceFileIds.length === 0) return Promise.resolve()
+  removing.value = true
+  return deleteSpaceRecentAccessByIds(userId, spaceFileIds)
+    .then(() => {
+      selectedIds.value = new Set()
+      fetchList()
+      window.$message.success(t('drive.recent.remove.success'))
+    })
+    .catch(() => {})
+    .finally(() => {
+      removing.value = false
+    })
+}
+
+const confirmRemoveSelected = () => {
+  const ids = [...selectedIds.value]
+  if (ids.length === 0 || removing.value) return
+
+  dialog.warning({
+    title: t('drive.recent.remove.confirmTitle'),
+    content: t('drive.recent.remove.confirmContent', { count: ids.length }),
+    positiveText: t('drive.recent.remove.confirm'),
+    negativeText: t('drive.recent.remove.cancel'),
+    showIcon: false,
+    positiveButtonProps: { type: 'error' },
+    negativeButtonProps: { ghost: false, size: 'small' },
+    onPositiveClick: () => removeItems(ids)
+  })
+}
+
+const confirmClearRecent = () => {
+  const userId = userStore.authInfo.userId
+  if (!userId || itemList.value.length === 0 || clearing.value) return
+
+  dialog.warning({
+    title: t('drive.recent.clear.confirmTitle'),
+    content: t('drive.recent.clear.confirmContent'),
+    positiveText: t('drive.recent.clear.confirm'),
+    negativeText: t('drive.recent.clear.cancel'),
+    showIcon: false,
+    positiveButtonProps: { type: 'error' },
+    negativeButtonProps: { ghost: false, size: 'small' },
+    onPositiveClick: () => {
+      clearing.value = true
+      return clearSpaceRecentAccess(userId)
+        .then(() => {
+          selectedIds.value = new Set()
+          itemList.value = []
+          window.$message.success(t('drive.recent.clear.success'))
+        })
+        .catch(() => {})
+        .finally(() => {
+          clearing.value = false
+        })
+    }
+  })
+}
+
+const onRowMoreSelect = (key: string | number, item: DbSpaceRecentAccess) => {
+  if (key === 'preview') {
+    onPreviewClick(item)
+    return
+  }
+  if (key === 'remove') {
+    removeItems([item.spaceFileId])
+  }
+}
+
+watch(
+  () => userStore.authInfo.userId,
+  () => fetchList(),
+  { immediate: true }
+)
+
+onActivated(() => {
+  fetchList()
+})
 </script>
 
 <style scoped lang="scss">

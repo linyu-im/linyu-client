@@ -207,416 +207,416 @@
 </template>
 
 <script setup lang="tsx">
-  import SvgIconButton from '@/components/SvgIconButton.vue'
-  import Avatar from '@/components/Avatar.vue'
-  import ForceUpdatePanel from '@/components/Modal/ForceUpdatePanel.vue'
-  import { authApi, oauth2Api } from '@/api'
-  import { initDatabase } from '@/db'
-  import { useAppUpdateStore } from '@/stores/app/appUpdate'
-  import {
-    closeWebviewWindow,
-    createChangePwdWindow,
-    createHomeWinodw,
-    createRegisterWindow,
-    exitApp,
-    hideCurrentWindow,
-    minimizeCurrentWindow,
-    ShowCurrentWindow
-  } from '@/utils/desktop/window'
-  import { CHANGE_PWD_WINDOW_LABEL, REGISTER_WINDOW_LABEL } from '@/constants/window'
-  import { useI18n } from 'vue-i18n'
-  import { useUserStore } from '@/stores/user/user'
-  import { useLoginHistoryStore, type LoginHistoryItem } from '@/stores/user/loginHistory'
-  import { invoke } from '@tauri-apps/api/core'
-  import { openUrl } from '@/utils/desktop/open'
-  import { once } from '@tauri-apps/api/event'
-  import { OAuth2LoginPayload } from '@/types/cmd/login'
-  import { LoginResult } from '@/types/api/auth'
-  import { useSystemSettingStore } from '@/stores/app/systemSetting'
-  import { isValidServiceUrl, PRIVACY_POLICY_URL, PRICING_URL, TERMS_OF_SERVICE_URL } from '@/constants/network'
-  import { LangEnum, ThemePatternEnum } from '@/constants/system'
-  import { onClickOutside } from '@vueuse/core'
-  import { computed, nextTick, onMounted, ref, watch, watchEffect } from 'vue'
+import SvgIconButton from '@/components/SvgIconButton.vue'
+import Avatar from '@/components/Avatar.vue'
+import ForceUpdatePanel from '@/components/Modal/ForceUpdatePanel.vue'
+import { authApi, oauth2Api } from '@/api'
+import { initDatabase } from '@/db'
+import { useAppUpdateStore } from '@/stores/app/appUpdate'
+import {
+  closeWebviewWindow,
+  createChangePwdWindow,
+  createHomeWinodw,
+  createRegisterWindow,
+  exitApp,
+  hideCurrentWindow,
+  minimizeCurrentWindow,
+  ShowCurrentWindow
+} from '@/utils/desktop/window'
+import { CHANGE_PWD_WINDOW_LABEL, REGISTER_WINDOW_LABEL } from '@/constants/window'
+import { useI18n } from 'vue-i18n'
+import { useUserStore } from '@/stores/user/user'
+import { useLoginHistoryStore, type LoginHistoryItem } from '@/stores/user/loginHistory'
+import { invoke } from '@tauri-apps/api/core'
+import { openUrl } from '@/utils/desktop/open'
+import { once } from '@tauri-apps/api/event'
+import { OAuth2LoginPayload } from '@/types/cmd/login'
+import { LoginResult } from '@/types/api/auth'
+import { useSystemSettingStore } from '@/stores/app/systemSetting'
+import { isValidServiceUrl, PRIVACY_POLICY_URL, PRICING_URL, TERMS_OF_SERVICE_URL } from '@/constants/network'
+import { LangEnum, ThemePatternEnum } from '@/constants/system'
+import { onClickOutside } from '@vueuse/core'
+import { computed, nextTick, onMounted, ref, watch, watchEffect } from 'vue'
 
-  const FAKE_PASSWORD = '********'
+const FAKE_PASSWORD = '********'
 
-  const { t } = useI18n()
-  const userStore = useUserStore()
-  const loginHistoryStore = useLoginHistoryStore()
-  const systemSetting = useSystemSettingStore()
-  const appUpdateStore = useAppUpdateStore()
-  const showForceUpdate = ref(false)
-  const versionChecking = ref(true)
+const { t } = useI18n()
+const userStore = useUserStore()
+const loginHistoryStore = useLoginHistoryStore()
+const systemSetting = useSystemSettingStore()
+const appUpdateStore = useAppUpdateStore()
+const showForceUpdate = ref(false)
+const versionChecking = ref(true)
 
-  const accountInputRef = ref<HTMLElement>()
-  const accountHistoryVisible = ref(false)
-  const showNetworkSettings = ref(false)
-  const networkServiceUrlDraft = ref('')
+const accountInputRef = ref<HTMLElement>()
+const accountHistoryVisible = ref(false)
+const showNetworkSettings = ref(false)
+const networkServiceUrlDraft = ref('')
 
-  const accountInfo = ref({ account: '', password: '' })
-  const loginLoading = ref(false)
-  const loginButtonDisabled = ref(true)
-  const termsChecked = ref(false)
-  const keepLoginChecked = ref(false)
-  const passwordFreeMode = ref(false)
+const accountInfo = ref({ account: '', password: '' })
+const loginLoading = ref(false)
+const loginButtonDisabled = ref(true)
+const termsChecked = ref(false)
+const keepLoginChecked = ref(false)
+const passwordFreeMode = ref(false)
 
-  const setttngsOptions = [
-    {
-      label: () => t('login.settings.theme.text'),
-      key: 'pattern',
-      children: [
-        {
-          label: () => renderThemeColorOptions(ThemePatternEnum.LIGHT, t('login.settings.theme.light')),
-          key: 'light',
-          props: {
-            onClick: () => onSetThemeColor(ThemePatternEnum.LIGHT)
-          }
-        },
-        {
-          label: () => renderThemeColorOptions(ThemePatternEnum.DARK, t('login.settings.theme.dark')),
-          key: 'dark',
-          props: {
-            onClick: () => onSetThemeColor(ThemePatternEnum.DARK)
-          }
-        },
-        {
-          label: () => renderThemeColorOptions(ThemePatternEnum.OS, t('login.settings.theme.system')),
-          key: 'system',
-          props: {
-            onClick: () => onSetThemeColor(ThemePatternEnum.OS)
-          }
+const setttngsOptions = [
+  {
+    label: () => t('login.settings.theme.text'),
+    key: 'pattern',
+    children: [
+      {
+        label: () => renderThemeColorOptions(ThemePatternEnum.LIGHT, t('login.settings.theme.light')),
+        key: 'light',
+        props: {
+          onClick: () => onSetThemeColor(ThemePatternEnum.LIGHT)
         }
-      ]
-    },
-    {
-      label: () => t('login.settings.language'),
-      key: 'language',
-      children: [
-        {
-          label: () => renderLanguageOptions(LangEnum.ZH, '中文'),
-          key: 'zh',
-          props: {
-            onClick: () => onSetLanguage(LangEnum.ZH)
-          }
-        },
-        {
-          label: () => renderLanguageOptions(LangEnum.EN, 'English'),
-          key: 'en',
-          props: {
-            onClick: () => onSetLanguage(LangEnum.EN)
-          }
+      },
+      {
+        label: () => renderThemeColorOptions(ThemePatternEnum.DARK, t('login.settings.theme.dark')),
+        key: 'dark',
+        props: {
+          onClick: () => onSetThemeColor(ThemePatternEnum.DARK)
         }
-      ]
-    },
-    {
-      label: () => t('login.settings.network'),
-      key: 'network',
-      props: {
-        onClick: () => onOpenNetworkSettings()
+      },
+      {
+        label: () => renderThemeColorOptions(ThemePatternEnum.OS, t('login.settings.theme.system')),
+        key: 'system',
+        props: {
+          onClick: () => onSetThemeColor(ThemePatternEnum.OS)
+        }
       }
+    ]
+  },
+  {
+    label: () => t('login.settings.language'),
+    key: 'language',
+    children: [
+      {
+        label: () => renderLanguageOptions(LangEnum.ZH, '中文'),
+        key: 'zh',
+        props: {
+          onClick: () => onSetLanguage(LangEnum.ZH)
+        }
+      },
+      {
+        label: () => renderLanguageOptions(LangEnum.EN, 'English'),
+        key: 'en',
+        props: {
+          onClick: () => onSetLanguage(LangEnum.EN)
+        }
+      }
+    ]
+  },
+  {
+    label: () => t('login.settings.network'),
+    key: 'network',
+    props: {
+      onClick: () => onOpenNetworkSettings()
     }
-  ]
+  }
+]
 
-  const loginText = computed(() => {
-    if (loginLoading.value) {
-      return t('login.text.loading')
-    }
-    return t('login.text.default')
-  })
+const loginText = computed(() => {
+  if (loginLoading.value) {
+    return t('login.text.loading')
+  }
+  return t('login.text.default')
+})
 
-  const currentAccountUserId = computed(() => {
-    const account = accountInfo.value.account.trim()
-    if (!account) return ''
-    const item = loginHistoryStore.findByAccount(account)
-    return item?.userId || ''
-  })
+const currentAccountUserId = computed(() => {
+  const account = accountInfo.value.account.trim()
+  if (!account) return ''
+  const item = loginHistoryStore.findByAccount(account)
+  return item?.userId || ''
+})
 
-  const renderLanguageOptions = (lang: LangEnum, langName: string) => {
-    return (
-      <div class="flex items-center justify-between">
-        <p>{langName}</p>
-        {lang === systemSetting.preferences.lang && (
-          <svg class="size-16px m-l-5px text-[var(--primary-color)]">
-            <use href="#check"></use>
-          </svg>
-        )}
-      </div>
-    )
+const renderLanguageOptions = (lang: LangEnum, langName: string) => {
+  return (
+    <div class="flex items-center justify-between">
+      <p>{langName}</p>
+      {lang === systemSetting.preferences.lang && (
+        <svg class="size-16px m-l-5px text-[var(--primary-color)]">
+          <use href="#check"></use>
+        </svg>
+      )}
+    </div>
+  )
+}
+
+const renderThemeColorOptions = (themeColor: ThemePatternEnum, themeColorName: string) => {
+  return (
+    <div class="flex items-center justify-between">
+      <p>{themeColorName}</p>
+      {themeColor === systemSetting.themes.pattern && (
+        <svg class="size-16px m-l-5px text-[var(--primary-color)]">
+          <use href="#check"></use>
+        </svg>
+      )}
+    </div>
+  )
+}
+
+const onSetThemeColor = (pattern: ThemePatternEnum) => {
+  systemSetting.setThemePattern(pattern)
+}
+
+const onOpenNetworkSettings = () => {
+  networkServiceUrlDraft.value = systemSetting.network?.serviceUrl || ''
+  showNetworkSettings.value = true
+  accountHistoryVisible.value = false
+}
+
+const onCancelNetworkSettings = () => {
+  showNetworkSettings.value = false
+  networkServiceUrlDraft.value = systemSetting.network?.serviceUrl || ''
+}
+
+const onConfirmNetworkSettings = () => {
+  const nextUrl = networkServiceUrlDraft.value.trim()
+  if (nextUrl && !isValidServiceUrl(nextUrl)) {
+    window.$message.error(t('login.networkSettings.invalidUrl'))
+    return
+  }
+  systemSetting.setNetworkServiceUrl(nextUrl)
+  showNetworkSettings.value = false
+}
+
+const onSetLanguage = (lang: LangEnum) => {
+  systemSetting.setLang(lang)
+}
+
+const onOpenTerms = () => {
+  void openUrl(TERMS_OF_SERVICE_URL)
+}
+
+const onOpenPrivacy = () => {
+  void openUrl(PRIVACY_POLICY_URL)
+}
+
+const onOpenSupport = () => {
+  void openUrl(PRICING_URL)
+}
+
+const applyAccountKeepLoginState = (account: string) => {
+  const item = loginHistoryStore.findByAccount(account.trim())
+  if (item?.keepLogin && item.token) {
+    keepLoginChecked.value = true
+    passwordFreeMode.value = true
+    accountInfo.value.password = FAKE_PASSWORD
+    return
+  }
+  keepLoginChecked.value = !!item?.keepLogin
+  passwordFreeMode.value = false
+  accountInfo.value.password = ''
+}
+
+const exitPasswordFreeMode = () => {
+  if (!passwordFreeMode.value) return
+  passwordFreeMode.value = false
+  accountInfo.value.password = ''
+}
+
+const loginSuccess = (info: LoginResult, fallbackAccount = '') => {
+  const account = String(info.account || fallbackAccount || accountInfo.value.account || '').trim()
+  console.info('[login] loginSuccess account=', account, 'apiAccount=', info.account)
+
+  if (account) {
+    loginHistoryStore.addAccount({
+      account,
+      userId: info.userId,
+      keepLogin: keepLoginChecked.value,
+      token: keepLoginChecked.value ? info.token : undefined
+    })
+  } else {
+    console.warn('[login] loginSuccess missing account, history not saved', info)
   }
 
-  const renderThemeColorOptions = (themeColor: ThemePatternEnum, themeColorName: string) => {
-    return (
-      <div class="flex items-center justify-between">
-        <p>{themeColorName}</p>
-        {themeColor === systemSetting.themes.pattern && (
-          <svg class="size-16px m-l-5px text-[var(--primary-color)]">
-            <use href="#check"></use>
-          </svg>
-        )}
-      </div>
-    )
-  }
+  userStore.setAuthInfo({ token: info?.token || '', userId: info?.userId || '' })
+  initDatabase()
+    .then(() => {
+      createHomeWinodw()
+      void closeWebviewWindow(REGISTER_WINDOW_LABEL)
+      void closeWebviewWindow(CHANGE_PWD_WINDOW_LABEL)
+      void hideCurrentWindow()
+    })
+    .catch((error) => {
+      console.error('[login] initDatabase failed:', error)
+      userStore.removeAuthInfo()
+      const detail = error instanceof Error ? error.message : String(error || '')
+      window.$message.error(detail ? `${t('login.dbInitFailed')}（${detail}）` : t('login.dbInitFailed'))
+    })
+}
 
-  const onSetThemeColor = (pattern: ThemePatternEnum) => {
-    systemSetting.setThemePattern(pattern)
-  }
+const toggleAccountHistory = () => {
+  accountHistoryVisible.value = !accountHistoryVisible.value
+}
 
-  const onOpenNetworkSettings = () => {
-    networkServiceUrlDraft.value = systemSetting.network?.serviceUrl || ''
-    showNetworkSettings.value = true
-    accountHistoryVisible.value = false
-  }
+const onSelectHistoryAccount = (item: LoginHistoryItem) => {
+  accountInfo.value.account = item.account
+  accountHistoryVisible.value = false
+  applyAccountKeepLoginState(item.account)
+}
 
-  const onCancelNetworkSettings = () => {
-    showNetworkSettings.value = false
-    networkServiceUrlDraft.value = systemSetting.network?.serviceUrl || ''
-  }
-
-  const onConfirmNetworkSettings = () => {
-    const nextUrl = networkServiceUrlDraft.value.trim()
-    if (nextUrl && !isValidServiceUrl(nextUrl)) {
-      window.$message.error(t('login.networkSettings.invalidUrl'))
-      return
-    }
-    systemSetting.setNetworkServiceUrl(nextUrl)
-    showNetworkSettings.value = false
-  }
-
-  const onSetLanguage = (lang: LangEnum) => {
-    systemSetting.setLang(lang)
-  }
-
-  const onOpenTerms = () => {
-    void openUrl(TERMS_OF_SERVICE_URL)
-  }
-
-  const onOpenPrivacy = () => {
-    void openUrl(PRIVACY_POLICY_URL)
-  }
-
-  const onOpenSupport = () => {
-    void openUrl(PRICING_URL)
-  }
-
-  const applyAccountKeepLoginState = (account: string) => {
-    const item = loginHistoryStore.findByAccount(account.trim())
-    if (item?.keepLogin && item.token) {
-      keepLoginChecked.value = true
-      passwordFreeMode.value = true
-      accountInfo.value.password = FAKE_PASSWORD
-      return
-    }
-    keepLoginChecked.value = !!item?.keepLogin
-    passwordFreeMode.value = false
-    accountInfo.value.password = ''
-  }
-
-  const exitPasswordFreeMode = () => {
-    if (!passwordFreeMode.value) return
-    passwordFreeMode.value = false
-    accountInfo.value.password = ''
-  }
-
-  const loginSuccess = (info: LoginResult, fallbackAccount = '') => {
-    const account = String(info.account || fallbackAccount || accountInfo.value.account || '').trim()
-    console.info('[login] loginSuccess account=', account, 'apiAccount=', info.account)
-
-    if (account) {
-      loginHistoryStore.addAccount({
-        account,
-        userId: info.userId,
-        keepLogin: keepLoginChecked.value,
-        token: keepLoginChecked.value ? info.token : undefined
-      })
+const onRemoveHistoryAccount = (account: string) => {
+  loginHistoryStore.removeAccount(account)
+  if (accountInfo.value.account === account) {
+    const nextAccount = loginHistoryStore.accounts[0]?.account || ''
+    accountInfo.value.account = nextAccount
+    if (nextAccount) {
+      applyAccountKeepLoginState(nextAccount)
     } else {
-      console.warn('[login] loginSuccess missing account, history not saved', info)
+      keepLoginChecked.value = false
+      passwordFreeMode.value = false
+      accountInfo.value.password = ''
     }
-
-    userStore.setAuthInfo({ token: info?.token || '', userId: info?.userId || '' })
-    initDatabase()
-      .then(() => {
-        createHomeWinodw()
-        void closeWebviewWindow(REGISTER_WINDOW_LABEL)
-        void closeWebviewWindow(CHANGE_PWD_WINDOW_LABEL)
-        void hideCurrentWindow()
-      })
-      .catch((error) => {
-        console.error('[login] initDatabase failed:', error)
-        userStore.removeAuthInfo()
-        const detail = error instanceof Error ? error.message : String(error || '')
-        window.$message.error(detail ? `${t('login.dbInitFailed')}（${detail}）` : t('login.dbInitFailed'))
-      })
   }
-
-  const toggleAccountHistory = () => {
-    accountHistoryVisible.value = !accountHistoryVisible.value
-  }
-
-  const onSelectHistoryAccount = (item: LoginHistoryItem) => {
-    accountInfo.value.account = item.account
+  if (!loginHistoryStore.accounts.length) {
     accountHistoryVisible.value = false
-    applyAccountKeepLoginState(item.account)
   }
+}
 
-  const onRemoveHistoryAccount = (account: string) => {
-    loginHistoryStore.removeAccount(account)
-    if (accountInfo.value.account === account) {
-      const nextAccount = loginHistoryStore.accounts[0]?.account || ''
-      accountInfo.value.account = nextAccount
-      if (nextAccount) {
-        applyAccountKeepLoginState(nextAccount)
-      } else {
-        keepLoginChecked.value = false
-        passwordFreeMode.value = false
-        accountInfo.value.password = ''
-      }
-    }
-    if (!loginHistoryStore.accounts.length) {
-      accountHistoryVisible.value = false
-    }
-  }
-
-  const onPasswordUpdate = (val: string) => {
-    if (passwordFreeMode.value) {
-      if (val !== FAKE_PASSWORD) {
-        exitPasswordFreeMode()
-      }
-      return
-    }
-    accountInfo.value.password = val
-  }
-
-  const onKeepLoginChange = (val: boolean) => {
-    keepLoginChecked.value = val
-    const account = accountInfo.value.account.trim()
-    if (!val && account) {
-      loginHistoryStore.clearKeepLogin(account)
+const onPasswordUpdate = (val: string) => {
+  if (passwordFreeMode.value) {
+    if (val !== FAKE_PASSWORD) {
       exitPasswordFreeMode()
     }
+    return
   }
+  accountInfo.value.password = val
+}
 
-  const onKeepLoginExpired = (account: string, message?: string) => {
+const onKeepLoginChange = (val: boolean) => {
+  keepLoginChecked.value = val
+  const account = accountInfo.value.account.trim()
+  if (!val && account) {
     loginHistoryStore.clearKeepLogin(account)
-    keepLoginChecked.value = false
-    passwordFreeMode.value = false
-    accountInfo.value.password = ''
-    window.$message.error(message || t('login.keepLoginExpired'))
+    exitPasswordFreeMode()
   }
+}
 
-  const onAccountLogin = () => {
-    loginLoading.value = true
-    const account = accountInfo.value.account.trim()
+const onKeepLoginExpired = (account: string, message?: string) => {
+  loginHistoryStore.clearKeepLogin(account)
+  keepLoginChecked.value = false
+  passwordFreeMode.value = false
+  accountInfo.value.password = ''
+  window.$message.error(message || t('login.keepLoginExpired'))
+}
 
-    if (passwordFreeMode.value) {
-      const item = loginHistoryStore.findByAccount(account)
-      const token = item?.token
-      if (!token) {
-        loginLoading.value = false
-        onKeepLoginExpired(account)
-        return
-      }
-      userStore.$patch((state) => {
-        state.authInfo.token = token
-      })
-      authApi.tokenReset().then((res) => {
-        loginLoading.value = false
-        if (res.code === 0 && res.data) {
-          loginSuccess(res.data, account)
-        } else {
-          onKeepLoginExpired(account, res.msg || t('login.keepLoginExpired'))
-        }
-      })
+const onAccountLogin = () => {
+  loginLoading.value = true
+  const account = accountInfo.value.account.trim()
+
+  if (passwordFreeMode.value) {
+    const item = loginHistoryStore.findByAccount(account)
+    const token = item?.token
+    if (!token) {
+      loginLoading.value = false
+      onKeepLoginExpired(account)
       return
     }
-
-    authApi.accountLogin({ account, password: accountInfo.value.password }).then((res) => {
+    userStore.$patch((state) => {
+      state.authInfo.token = token
+    })
+    authApi.tokenReset().then((res) => {
       loginLoading.value = false
       if (res.code === 0 && res.data) {
         loginSuccess(res.data, account)
       } else {
+        onKeepLoginExpired(account, res.msg || t('login.keepLoginExpired'))
+      }
+    })
+    return
+  }
+
+  authApi.accountLogin({ account, password: accountInfo.value.password }).then((res) => {
+    loginLoading.value = false
+    if (res.code === 0 && res.data) {
+      loginSuccess(res.data, account)
+    } else {
+      window.$message.error(res.msg)
+    }
+  })
+}
+
+const onOauth2Login = async (oauthType: string) => {
+  const urlInfo = await oauth2Api.oauth2Url({ type: oauthType })
+  await invoke('start_oauth_server', { oauthType: oauthType, redirectUrl: urlInfo.data?.redirectUrl || '' })
+  await openUrl(urlInfo.data?.authUrl || '')
+  await once<OAuth2LoginPayload>('oauth-code', (event) => {
+    loginLoading.value = true
+    authApi.oauth2Login({ code: event.payload.code, type: oauthType }).then((res) => {
+      loginLoading.value = false
+      if (res.code === 0 && res.data) {
+        loginSuccess(res.data, res.data.account || '')
+      } else {
         window.$message.error(res.msg)
       }
     })
-  }
+  })
+}
 
-  const onOauth2Login = async (oauthType: string) => {
-    const urlInfo = await oauth2Api.oauth2Url({ type: oauthType })
-    await invoke('start_oauth_server', { oauthType: oauthType, redirectUrl: urlInfo.data?.redirectUrl || '' })
-    await openUrl(urlInfo.data?.authUrl || '')
-    await once<OAuth2LoginPayload>('oauth-code', (event) => {
-      loginLoading.value = true
-      authApi.oauth2Login({ code: event.payload.code, type: oauthType }).then((res) => {
-        loginLoading.value = false
-        if (res.code === 0 && res.data) {
-          loginSuccess(res.data, res.data.account || '')
-        } else {
-          window.$message.error(res.msg)
-        }
-      })
-    })
-  }
+const onGoRegister = () => {
+  void createRegisterWindow()
+}
 
-  const onGoRegister = () => {
-    void createRegisterWindow()
-  }
+const onForgotPassword = () => {
+  void createChangePwdWindow('recover')
+}
 
-  const onForgotPassword = () => {
-    void createChangePwdWindow('recover')
-  }
+onClickOutside(accountInputRef, () => {
+  accountHistoryVisible.value = false
+})
 
-  onClickOutside(accountInputRef, () => {
+watch(
+  () => accountInfo.value.account,
+  (account) => {
     accountHistoryVisible.value = false
-  })
+    applyAccountKeepLoginState(account)
+  }
+)
 
-  watch(
-    () => accountInfo.value.account,
-    (account) => {
-      accountHistoryVisible.value = false
-      applyAccountKeepLoginState(account)
+onMounted(() => {
+  const syncHistoryToForm = () => {
+    const latestAccount = loginHistoryStore.accounts[0]
+    if (!latestAccount) return
+    // 仅在输入框为空时回填，避免覆盖用户正在输入
+    if (!accountInfo.value.account.trim()) {
+      accountInfo.value.account = latestAccount.account
+      applyAccountKeepLoginState(latestAccount.account)
     }
-  )
+  }
 
-  onMounted(() => {
-    const syncHistoryToForm = () => {
-      const latestAccount = loginHistoryStore.accounts[0]
-      if (!latestAccount) return
-      // 仅在输入框为空时回填，避免覆盖用户正在输入
-      if (!accountInfo.value.account.trim()) {
-        accountInfo.value.account = latestAccount.account
-        applyAccountKeepLoginState(latestAccount.account)
-      }
-    }
-
-    void loginHistoryStore.hydrate().then(() => {
-      syncHistoryToForm()
-      console.info(
-        '[loginHistory] hydrated',
-        loginHistoryStore.accounts.map((a) => a.account)
-      )
-    })
-
-    versionChecking.value = true
-    appUpdateStore
-      .check({ silent: true })
-      .then((info) => {
-        showForceUpdate.value = info.needForce
-        versionChecking.value = false
-      })
-      .catch((error: Error) => {
-        console.error('[AppUpdate] login check failed:', error)
-        showForceUpdate.value = false
-        versionChecking.value = false
-      })
-    nextTick(() => {
-      ShowCurrentWindow()
-    })
+  void loginHistoryStore.hydrate().then(() => {
+    syncHistoryToForm()
+    console.info(
+      '[loginHistory] hydrated',
+      loginHistoryStore.accounts.map((a) => a.account)
+    )
   })
 
-  watchEffect(() => {
-    const hasAccount = accountInfo.value.account.trim() !== ''
-    const hasPassword = passwordFreeMode.value || accountInfo.value.password !== ''
-    loginButtonDisabled.value = !hasAccount || !hasPassword || loginLoading.value || !termsChecked.value
+  versionChecking.value = true
+  appUpdateStore
+    .check({ silent: true })
+    .then((info) => {
+      showForceUpdate.value = info.needForce
+      versionChecking.value = false
+    })
+    .catch((error: Error) => {
+      console.error('[AppUpdate] login check failed:', error)
+      showForceUpdate.value = false
+      versionChecking.value = false
+    })
+  nextTick(() => {
+    ShowCurrentWindow()
   })
+})
+
+watchEffect(() => {
+  const hasAccount = accountInfo.value.account.trim() !== ''
+  const hasPassword = passwordFreeMode.value || accountInfo.value.password !== ''
+  loginButtonDisabled.value = !hasAccount || !hasPassword || loginLoading.value || !termsChecked.value
+})
 </script>
 
 <style scoped lang="scss">

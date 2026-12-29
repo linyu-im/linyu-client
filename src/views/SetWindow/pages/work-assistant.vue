@@ -214,223 +214,223 @@
 </template>
 
 <script setup lang="ts">
-  import type { UnlistenFn } from '@tauri-apps/api/event'
-  import SettingCard from '@/components/Set/SettingCard.vue'
-  import SettingRow from '@/components/Set/SettingRow.vue'
-  import * as workService from '@/services/workService'
-  import { parseWorkError } from '@/services/workError'
-  import { useWorkAssistantStore } from '@/stores/app/workAssistant'
-  import type { WorkApprovalMode, WorkMode, WorkProvider, WorkProviderInput } from '@/types/cmd/work'
-  import { useI18n } from 'vue-i18n'
+import type { UnlistenFn } from '@tauri-apps/api/event'
+import SettingCard from '@/components/Set/SettingCard.vue'
+import SettingRow from '@/components/Set/SettingRow.vue'
+import * as workService from '@/services/workService'
+import { parseWorkError } from '@/services/workError'
+import { useWorkAssistantStore } from '@/stores/app/workAssistant'
+import type { WorkApprovalMode, WorkMode, WorkProvider, WorkProviderInput } from '@/types/cmd/work'
+import { useI18n } from 'vue-i18n'
 
-  const { t } = useI18n()
-  const dialog = useDialog()
-  const store = useWorkAssistantStore()
-  const activeTab = ref('runtime')
-  const installing = ref(false)
-  const loading = ref(false)
-  const installProgress = ref(0)
-  const installStage = ref('checking')
-  const showProviderModal = ref(false)
-  const savingProvider = ref(false)
-  const testingProvider = ref(false)
-  const providerTestSuccess = ref(false)
-  const providerTestMessage = ref('')
-  const editingProvider = ref(false)
-  let unlisten: UnlistenFn | undefined
+const { t } = useI18n()
+const dialog = useDialog()
+const store = useWorkAssistantStore()
+const activeTab = ref('runtime')
+const installing = ref(false)
+const loading = ref(false)
+const installProgress = ref(0)
+const installStage = ref('checking')
+const showProviderModal = ref(false)
+const savingProvider = ref(false)
+const testingProvider = ref(false)
+const providerTestSuccess = ref(false)
+const providerTestMessage = ref('')
+const editingProvider = ref(false)
+let unlisten: UnlistenFn | undefined
 
-  const emptyProvider = (): WorkProviderInput => ({
-    id: '',
-    name: '',
-    kind: 'openai',
-    baseUrl: '',
-    models: [],
-    defaultModel: '',
-    apiKey: '',
-    enabled: true
-  })
-  const providerForm = reactive<WorkProviderInput>(emptyProvider())
-  const runtime = computed(() => store.runtimes.find((item) => item.id === store.activeRuntimeId))
-  const runtimeDescription = computed(() =>
-    runtime.value?.installed
-      ? `${runtime.value.executablePath || ''} · ${runtime.value.version || ''}`
-      : t('settings.work.runtime.missingDesc')
-  )
-  const installStageLabel = computed(() => t(`settings.work.runtime.stage.${installStage.value}`))
-  const providerOptions = computed(() =>
-    store.providers.filter((item) => item.enabled).map((item) => ({ label: item.name, value: item.id }))
-  )
-  const activeProvider = computed(() => store.providers.find((item) => item.id === store.activeProviderId))
-  const modelOptions = computed(() =>
-    (activeProvider.value?.models || []).map((model) => ({ label: model, value: model }))
-  )
-  const providerModelOptions = computed(() => providerForm.models.map((model) => ({ label: model, value: model })))
-  const apiKeyPlaceholder = computed(() => (editingProvider.value ? t('settings.work.provider.keepKey') : 'sk-...'))
-  const kindOptions = [
-    { label: 'OpenAI Compatible', value: 'openai' },
-    { label: 'Anthropic', value: 'anthropic' }
-  ]
-  const workModeOptions = computed(() =>
-    ['economy', 'balanced', 'delivery'].map((value) => ({ label: t(`settings.work.model.workModes.${value}`), value }))
-  )
-  const approvalOptions = computed(() =>
-    ['ask', 'auto', 'yolo'].map((value) => ({ label: t(`settings.work.model.approvalModes.${value}`), value }))
-  )
-  const installedSkills = computed(() => store.skills.filter((skill) => skill.installed))
+const emptyProvider = (): WorkProviderInput => ({
+  id: '',
+  name: '',
+  kind: 'openai',
+  baseUrl: '',
+  models: [],
+  defaultModel: '',
+  apiKey: '',
+  enabled: true
+})
+const providerForm = reactive<WorkProviderInput>(emptyProvider())
+const runtime = computed(() => store.runtimes.find((item) => item.id === store.activeRuntimeId))
+const runtimeDescription = computed(() =>
+  runtime.value?.installed
+    ? `${runtime.value.executablePath || ''} · ${runtime.value.version || ''}`
+    : t('settings.work.runtime.missingDesc')
+)
+const installStageLabel = computed(() => t(`settings.work.runtime.stage.${installStage.value}`))
+const providerOptions = computed(() =>
+  store.providers.filter((item) => item.enabled).map((item) => ({ label: item.name, value: item.id }))
+)
+const activeProvider = computed(() => store.providers.find((item) => item.id === store.activeProviderId))
+const modelOptions = computed(() =>
+  (activeProvider.value?.models || []).map((model) => ({ label: model, value: model }))
+)
+const providerModelOptions = computed(() => providerForm.models.map((model) => ({ label: model, value: model })))
+const apiKeyPlaceholder = computed(() => (editingProvider.value ? t('settings.work.provider.keepKey') : 'sk-...'))
+const kindOptions = [
+  { label: 'OpenAI Compatible', value: 'openai' },
+  { label: 'Anthropic', value: 'anthropic' }
+]
+const workModeOptions = computed(() =>
+  ['economy', 'balanced', 'delivery'].map((value) => ({ label: t(`settings.work.model.workModes.${value}`), value }))
+)
+const approvalOptions = computed(() =>
+  ['ask', 'auto', 'yolo'].map((value) => ({ label: t(`settings.work.model.approvalModes.${value}`), value }))
+)
+const installedSkills = computed(() => store.skills.filter((skill) => skill.installed))
 
-  const onRefresh = async () => {
-    loading.value = true
+const onRefresh = async () => {
+  loading.value = true
+  try {
+    await store.refreshStatus()
+    const current = store.runtimes.find((item) => item.id === store.activeRuntimeId)
+    if (!current?.installed) return
     try {
-      await store.refreshStatus()
-      const current = store.runtimes.find((item) => item.id === store.activeRuntimeId)
-      if (!current?.installed) return
-      try {
-        const update = await workService.checkRuntimeUpdate()
-        if (update.updateAvailable) {
-          dialog.info({
-            title: t('settings.work.runtime.updateTitle'),
-            content: t('settings.work.runtime.updateConfirm', {
-              current: update.currentVersion || '-',
-              latest: update.latestVersion || '-'
-            }),
-            positiveText: t('settings.work.runtime.install'),
-            negativeText: t('common.cancel'),
-            onPositiveClick: () => {
-              onInstall()
-            }
-          })
-        } else {
-          window.$message?.success(t('settings.work.runtime.upToDate'))
-        }
-      } catch {
-        // 本地检测已成功，远端版本检查失败不打断
+      const update = await workService.checkRuntimeUpdate()
+      if (update.updateAvailable) {
+        dialog.info({
+          title: t('settings.work.runtime.updateTitle'),
+          content: t('settings.work.runtime.updateConfirm', {
+            current: update.currentVersion || '-',
+            latest: update.latestVersion || '-'
+          }),
+          positiveText: t('settings.work.runtime.install'),
+          negativeText: t('common.cancel'),
+          onPositiveClick: () => {
+            onInstall()
+          }
+        })
+      } else {
+        window.$message?.success(t('settings.work.runtime.upToDate'))
       }
-    } finally {
-      loading.value = false
+    } catch {
+      // 本地检测已成功，远端版本检查失败不打断
+    }
+  } finally {
+    loading.value = false
+  }
+}
+const onInstall = async () => {
+  installing.value = true
+  installProgress.value = 0
+  try {
+    await workService.installRuntime()
+    window.$message?.success(t('settings.work.runtime.installerOpened'))
+  } catch (error) {
+    showFriendlyError(error)
+  } finally {
+    installing.value = false
+    await store.refreshStatus()
+  }
+}
+const openProviderEditor = (provider?: WorkProvider) => {
+  editingProvider.value = Boolean(provider)
+  Object.assign(providerForm, provider ? { ...provider, apiKey: '' } : emptyProvider())
+  providerTestMessage.value = ''
+  providerTestSuccess.value = false
+  showProviderModal.value = true
+}
+const applyPreset = (preset: 'deepseek' | 'openai' | 'anthropic') => {
+  const presets = {
+    deepseek: {
+      id: 'deepseek',
+      name: 'DeepSeek',
+      kind: 'openai' as const,
+      baseUrl: 'https://api.deepseek.com',
+      models: ['deepseek-v4-flash', 'deepseek-v4-pro'],
+      defaultModel: 'deepseek-v4-flash'
+    },
+    openai: {
+      id: 'openai',
+      name: 'OpenAI Compatible',
+      kind: 'openai' as const,
+      baseUrl: 'https://api.openai.com/v1',
+      models: ['gpt-5.4'],
+      defaultModel: 'gpt-5.4'
+    },
+    anthropic: {
+      id: 'anthropic',
+      name: 'Anthropic',
+      kind: 'anthropic' as const,
+      baseUrl: 'https://api.anthropic.com',
+      models: ['claude-sonnet-4-6'],
+      defaultModel: 'claude-sonnet-4-6'
     }
   }
-  const onInstall = async () => {
-    installing.value = true
-    installProgress.value = 0
-    try {
-      await workService.installRuntime()
-      window.$message?.success(t('settings.work.runtime.installerOpened'))
-    } catch (error) {
-      showFriendlyError(error)
-    } finally {
-      installing.value = false
-      await store.refreshStatus()
-    }
+  Object.assign(providerForm, presets[preset])
+}
+const onSaveProvider = async () => {
+  if (!providerForm.id || !providerForm.name || !providerForm.baseUrl || !providerForm.defaultModel) {
+    window.$message?.warning(t('settings.work.provider.required'))
+    return
   }
-  const openProviderEditor = (provider?: WorkProvider) => {
-    editingProvider.value = Boolean(provider)
-    Object.assign(providerForm, provider ? { ...provider, apiKey: '' } : emptyProvider())
-    providerTestMessage.value = ''
+  savingProvider.value = true
+  try {
+    await store.saveProvider({ ...providerForm, models: [...providerForm.models] })
+    showProviderModal.value = false
+    window.$message?.success(t('settings.work.provider.saved'))
+  } catch (error) {
+    showFriendlyError(error)
+  } finally {
+    savingProvider.value = false
+  }
+}
+const testCurrentProvider = async () => {
+  if (!providerForm.id || !providerForm.baseUrl || !providerForm.defaultModel) {
+    window.$message?.warning(t('settings.work.provider.required'))
+    return false
+  }
+  testingProvider.value = true
+  providerTestMessage.value = ''
+  try {
+    const result = await store.testProvider({ ...providerForm, models: [...providerForm.models] })
+    providerTestSuccess.value = result.ok
+    providerTestMessage.value = t('settings.work.provider.testSuccess', { latency: result.latencyMs })
+    if (result.models.length && !providerForm.models.length) providerForm.models = result.models
+    return result.ok
+  } catch (error) {
     providerTestSuccess.value = false
-    showProviderModal.value = true
+    providerTestMessage.value = t(parseWorkError(error).key)
+    return false
+  } finally {
+    testingProvider.value = false
   }
-  const applyPreset = (preset: 'deepseek' | 'openai' | 'anthropic') => {
-    const presets = {
-      deepseek: {
-        id: 'deepseek',
-        name: 'DeepSeek',
-        kind: 'openai' as const,
-        baseUrl: 'https://api.deepseek.com',
-        models: ['deepseek-v4-flash', 'deepseek-v4-pro'],
-        defaultModel: 'deepseek-v4-flash'
-      },
-      openai: {
-        id: 'openai',
-        name: 'OpenAI Compatible',
-        kind: 'openai' as const,
-        baseUrl: 'https://api.openai.com/v1',
-        models: ['gpt-5.4'],
-        defaultModel: 'gpt-5.4'
-      },
-      anthropic: {
-        id: 'anthropic',
-        name: 'Anthropic',
-        kind: 'anthropic' as const,
-        baseUrl: 'https://api.anthropic.com',
-        models: ['claude-sonnet-4-6'],
-        defaultModel: 'claude-sonnet-4-6'
-      }
-    }
-    Object.assign(providerForm, presets[preset])
-  }
-  const onSaveProvider = async () => {
-    if (!providerForm.id || !providerForm.name || !providerForm.baseUrl || !providerForm.defaultModel) {
-      window.$message?.warning(t('settings.work.provider.required'))
-      return
-    }
-    savingProvider.value = true
-    try {
-      await store.saveProvider({ ...providerForm, models: [...providerForm.models] })
-      showProviderModal.value = false
-      window.$message?.success(t('settings.work.provider.saved'))
-    } catch (error) {
-      showFriendlyError(error)
-    } finally {
-      savingProvider.value = false
-    }
-  }
-  const testCurrentProvider = async () => {
-    if (!providerForm.id || !providerForm.baseUrl || !providerForm.defaultModel) {
-      window.$message?.warning(t('settings.work.provider.required'))
-      return false
-    }
-    testingProvider.value = true
-    providerTestMessage.value = ''
-    try {
-      const result = await store.testProvider({ ...providerForm, models: [...providerForm.models] })
-      providerTestSuccess.value = result.ok
-      providerTestMessage.value = t('settings.work.provider.testSuccess', { latency: result.latencyMs })
-      if (result.models.length && !providerForm.models.length) providerForm.models = result.models
-      return result.ok
-    } catch (error) {
-      providerTestSuccess.value = false
-      providerTestMessage.value = t(parseWorkError(error).key)
-      return false
-    } finally {
-      testingProvider.value = false
-    }
-  }
-  const onTestProvider = () => testCurrentProvider()
-  const showFriendlyError = (error: unknown) => window.$message?.error(t(parseWorkError(error).key))
-  const onDeleteProvider = async (id: string) => {
-    await store.removeProvider(id)
-    window.$message?.success(t('settings.work.provider.deleted'))
-  }
-  const onProviderSelect = async (value: string) => {
-    const provider = store.providers.find((item) => item.id === value)
-    await store.savePreferences({ activeProviderId: value, activeModel: provider?.defaultModel })
-  }
-  const onModelSelect = (value: string) => store.savePreferences({ activeModel: value })
-  const onWorkModeSelect = (value: WorkMode) => store.savePreferences({ workMode: value })
-  const onApprovalSelect = (value: WorkApprovalMode) => store.savePreferences({ approvalMode: value })
-  const onUninstallSkill = (skill: { id: string; name: string }) => {
-    dialog.warning({
-      title: t('settings.work.skills.uninstall'),
-      content: t('ai.work.skills.uninstallConfirm', { name: skill.name }),
-      positiveText: t('settings.work.skills.uninstall'),
-      negativeText: t('common.cancel'),
-      onPositiveClick: () =>
-        store
-          .uninstallSkill(skill.id)
-          .then(() => window.$message?.success(t('settings.work.skills.uninstalled')))
-          .catch(showFriendlyError)
-    })
-  }
-
-  onMounted(async () => {
-    unlisten = await workService.onWorkEvent((event) => {
-      if (event.kind !== 'install_progress') return
-      installProgress.value = Number(event.payload.progress || 0)
-      installStage.value = String(event.payload.stage || 'checking')
-    })
-    store.initialize().catch(showFriendlyError)
+}
+const onTestProvider = () => testCurrentProvider()
+const showFriendlyError = (error: unknown) => window.$message?.error(t(parseWorkError(error).key))
+const onDeleteProvider = async (id: string) => {
+  await store.removeProvider(id)
+  window.$message?.success(t('settings.work.provider.deleted'))
+}
+const onProviderSelect = async (value: string) => {
+  const provider = store.providers.find((item) => item.id === value)
+  await store.savePreferences({ activeProviderId: value, activeModel: provider?.defaultModel })
+}
+const onModelSelect = (value: string) => store.savePreferences({ activeModel: value })
+const onWorkModeSelect = (value: WorkMode) => store.savePreferences({ workMode: value })
+const onApprovalSelect = (value: WorkApprovalMode) => store.savePreferences({ approvalMode: value })
+const onUninstallSkill = (skill: { id: string; name: string }) => {
+  dialog.warning({
+    title: t('settings.work.skills.uninstall'),
+    content: t('ai.work.skills.uninstallConfirm', { name: skill.name }),
+    positiveText: t('settings.work.skills.uninstall'),
+    negativeText: t('common.cancel'),
+    onPositiveClick: () =>
+      store
+        .uninstallSkill(skill.id)
+        .then(() => window.$message?.success(t('settings.work.skills.uninstalled')))
+        .catch(showFriendlyError)
   })
-  onBeforeUnmount(() => unlisten?.())
+}
+
+onMounted(async () => {
+  unlisten = await workService.onWorkEvent((event) => {
+    if (event.kind !== 'install_progress') return
+    installProgress.value = Number(event.payload.progress || 0)
+    installStage.value = String(event.payload.stage || 'checking')
+  })
+  store.initialize().catch(showFriendlyError)
+})
+onBeforeUnmount(() => unlisten?.())
 </script>
 
 <style scoped lang="scss">

@@ -135,185 +135,185 @@
 </template>
 
 <script setup lang="ts">
-  import type { AvCallType } from '@/types/api/avCall'
-  import type { User } from '@/types/api/user'
-  import { avCallApi, contactsApi } from '@/api'
-  import AddFriendApplyModal from '@/components/Modal/AddFriendApplyModal.vue'
-  import EditUserProfileModal from '@/components/Modal/EditUserProfileModal.vue'
-  import { SceneType } from '@/constants/common'
-  import { useAvatarStore } from '@/stores/user/avatar'
-  import { useHomeTabStore } from '@/stores/app/homeTab'
-  import { useUserStore } from '@/stores/user/user'
-  import { ensureLivekitEnabled, isLivekitDisabledError, livekitErrorI18nKey } from '@/services/livekitCall'
-  import { openImgViewer } from '@/utils/desktop/imgViewer'
-  import { createCallWindow, createMomentWindow } from '@/utils/desktop/window'
-  import { buildSessionId } from '@/utils/message/session'
-  import { useI18n } from 'vue-i18n'
+import type { AvCallType } from '@/types/api/avCall'
+import type { User } from '@/types/api/user'
+import { avCallApi, contactsApi } from '@/api'
+import AddFriendApplyModal from '@/components/Modal/AddFriendApplyModal.vue'
+import EditUserProfileModal from '@/components/Modal/EditUserProfileModal.vue'
+import { SceneType } from '@/constants/common'
+import { useAvatarStore } from '@/stores/user/avatar'
+import { useHomeTabStore } from '@/stores/app/homeTab'
+import { useUserStore } from '@/stores/user/user'
+import { ensureLivekitEnabled, isLivekitDisabledError, livekitErrorI18nKey } from '@/services/livekitCall'
+import { openImgViewer } from '@/utils/desktop/imgViewer'
+import { createCallWindow, createMomentWindow } from '@/utils/desktop/window'
+import { buildSessionId } from '@/utils/message/session'
+import { useI18n } from 'vue-i18n'
 
-  const props = defineProps<{
-    id: string
-    userInfo: User | null
-  }>()
+const props = defineProps<{
+  id: string
+  userInfo: User | null
+}>()
 
-  const emit = defineEmits<{
-    'update:editProfileShow': [show: boolean]
-    'update:addFriendShow': [show: boolean]
-  }>()
+const emit = defineEmits<{
+  'update:editProfileShow': [show: boolean]
+  'update:addFriendShow': [show: boolean]
+}>()
 
-  const { t } = useI18n()
-  const userStore = useUserStore()
-  const avatarStore = useAvatarStore()
-  const homeTabStore = useHomeTabStore()
+const { t } = useI18n()
+const userStore = useUserStore()
+const avatarStore = useAvatarStore()
+const homeTabStore = useHomeTabStore()
 
-  const sendingMessage = ref(false)
-  const callStarting = ref(false)
+const sendingMessage = ref(false)
+const callStarting = ref(false)
 
-  const currentUserId = computed(() => userStore.userInfo?.id || userStore.authInfo?.userId || '')
-  const isSelf = computed(() => props.id === currentUserId.value)
-  const isFriend = ref(false)
-  const showEditProfile = ref(false)
-  const showAddFriendModal = ref(false)
+const currentUserId = computed(() => userStore.userInfo?.id || userStore.authInfo?.userId || '')
+const isSelf = computed(() => props.id === currentUserId.value)
+const isFriend = ref(false)
+const showEditProfile = ref(false)
+const showAddFriendModal = ref(false)
 
-  const onAddFriend = () => {
-    if (!props.userInfo) return
-    showAddFriendModal.value = true
-  }
+const onAddFriend = () => {
+  if (!props.userInfo) return
+  showAddFriendModal.value = true
+}
 
-  watch(
-    showEditProfile,
-    (show) => {
-      emit('update:editProfileShow', show)
-    },
-    { immediate: true }
-  )
+watch(
+  showEditProfile,
+  (show) => {
+    emit('update:editProfileShow', show)
+  },
+  { immediate: true }
+)
 
-  watch(
-    showAddFriendModal,
-    (show) => {
-      emit('update:addFriendShow', show)
-    },
-    { immediate: true }
-  )
+watch(
+  showAddFriendModal,
+  (show) => {
+    emit('update:addFriendShow', show)
+  },
+  { immediate: true }
+)
 
-  const checkIsFriend = () => {
-    if (!props.id || isSelf.value) return
-    contactsApi.isFriend({ userId: props.id }).then((res) => {
-      if (res.code === 0) {
-        isFriend.value = res.data ?? false
+const checkIsFriend = () => {
+  if (!props.id || isSelf.value) return
+  contactsApi.isFriend({ userId: props.id }).then((res) => {
+    if (res.code === 0) {
+      isFriend.value = res.data ?? false
+    }
+  })
+}
+
+watch(
+  () => props.id,
+  () => {
+    isFriend.value = false
+    checkIsFriend()
+  },
+  { immediate: true }
+)
+
+const displayName = computed(() => {
+  const info = props.userInfo
+  if (!info) return ''
+  return info.remark?.trim() || info.username || ''
+})
+
+const onAvatarPreview = () => {
+  if (!props.id) return
+  avatarStore.resolveSrc('user', props.id).then((url) => {
+    if (!url) return
+    openImgViewer([{ url, name: displayName.value }], 0)
+  })
+}
+
+const onOpenMoments = () => {
+  if (!props.id) return
+  createMomentWindow(props.id)
+}
+
+const remarkText = computed(() => props.userInfo?.remark?.trim() ?? '')
+const tagText = computed(() => props.userInfo?.tag?.trim() ?? '')
+const signatureText = computed(() => props.userInfo?.signature?.trim() ?? '')
+
+const locationText = computed(() => {
+  const info = props.userInfo
+  if (!info) return ''
+  return info.location?.trim() || info.moment?.location?.trim() || ''
+})
+
+const emotionName = computed(() => props.userInfo?.emotionName?.trim() ?? '')
+const emotionUrl = computed(() => props.userInfo?.emotionUrl ?? '')
+
+const momentThumbs = computed(() => {
+  const media = props.userInfo?.moment?.mediaType
+  if (!media?.length) return []
+  return media
+    .filter((item) => item.mediaType === 'img')
+    .sort((a, b) => a.sort - b.sort)
+    .map((item) => item.thumbUrl || item.url)
+    .slice(0, 4)
+})
+
+const hasFriendProfileContent = computed(
+  () =>
+    !!emotionName.value ||
+    !!remarkText.value ||
+    !!tagText.value ||
+    !!signatureText.value ||
+    momentThumbs.value.length > 0
+)
+
+const genderClass = computed(() => {
+  const g = props.userInfo?.gender?.trim().toLowerCase()
+  if (g === '?' || g === 'female' || g === 'f') return 'is-female'
+  if (g === '?' || g === 'male' || g === 'm') return 'is-male'
+  return ''
+})
+
+const genderIconHref = computed(() => {
+  if (genderClass.value === 'is-male') return '#male'
+  if (genderClass.value === 'is-female') return '#female'
+  return ''
+})
+
+const onSendMessage = () => {
+  if (sendingMessage.value || !props.id) return
+
+  sendingMessage.value = true
+  homeTabStore.openMessageWithPeer(props.id, SceneType.User).finally(() => {
+    sendingMessage.value = false
+  })
+}
+
+const startUserCall = (callType: AvCallType) => {
+  if (callStarting.value || isSelf.value || !props.id) return
+  callStarting.value = true
+  ensureLivekitEnabled()
+    .then(() => avCallApi.inviteUser({ userId: props.id, callType }))
+    .then((res) => {
+      if (res.code === 0 && res.data?.sessionId) {
+        const chatSessionId = buildSessionId(props.id, SceneType.User, currentUserId.value)
+        void createCallWindow({
+          mode: callType,
+          callType,
+          sessionId: res.data.sessionId,
+          sceneType: 'user',
+          peerId: props.id,
+          displayName: displayName.value || props.id,
+          chatSessionId
+        })
+        return
       }
+      window.$message.error(res.msg)
     })
-  }
-
-  watch(
-    () => props.id,
-    () => {
-      isFriend.value = false
-      checkIsFriend()
-    },
-    { immediate: true }
-  )
-
-  const displayName = computed(() => {
-    const info = props.userInfo
-    if (!info) return ''
-    return info.remark?.trim() || info.username || ''
-  })
-
-  const onAvatarPreview = () => {
-    if (!props.id) return
-    avatarStore.resolveSrc('user', props.id).then((url) => {
-      if (!url) return
-      openImgViewer([{ url, name: displayName.value }], 0)
+    .catch((error) => {
+      window.$message.error(t(isLivekitDisabledError(error) ? 'audioVideoCall.disabled' : livekitErrorI18nKey(error)))
     })
-  }
-
-  const onOpenMoments = () => {
-    if (!props.id) return
-    createMomentWindow(props.id)
-  }
-
-  const remarkText = computed(() => props.userInfo?.remark?.trim() ?? '')
-  const tagText = computed(() => props.userInfo?.tag?.trim() ?? '')
-  const signatureText = computed(() => props.userInfo?.signature?.trim() ?? '')
-
-  const locationText = computed(() => {
-    const info = props.userInfo
-    if (!info) return ''
-    return info.location?.trim() || info.moment?.location?.trim() || ''
-  })
-
-  const emotionName = computed(() => props.userInfo?.emotionName?.trim() ?? '')
-  const emotionUrl = computed(() => props.userInfo?.emotionUrl ?? '')
-
-  const momentThumbs = computed(() => {
-    const media = props.userInfo?.moment?.mediaType
-    if (!media?.length) return []
-    return media
-      .filter((item) => item.mediaType === 'img')
-      .sort((a, b) => a.sort - b.sort)
-      .map((item) => item.thumbUrl || item.url)
-      .slice(0, 4)
-  })
-
-  const hasFriendProfileContent = computed(
-    () =>
-      !!emotionName.value ||
-      !!remarkText.value ||
-      !!tagText.value ||
-      !!signatureText.value ||
-      momentThumbs.value.length > 0
-  )
-
-  const genderClass = computed(() => {
-    const g = props.userInfo?.gender?.trim().toLowerCase()
-    if (g === '?' || g === 'female' || g === 'f') return 'is-female'
-    if (g === '?' || g === 'male' || g === 'm') return 'is-male'
-    return ''
-  })
-
-  const genderIconHref = computed(() => {
-    if (genderClass.value === 'is-male') return '#male'
-    if (genderClass.value === 'is-female') return '#female'
-    return ''
-  })
-
-  const onSendMessage = () => {
-    if (sendingMessage.value || !props.id) return
-
-    sendingMessage.value = true
-    homeTabStore.openMessageWithPeer(props.id, SceneType.User).finally(() => {
-      sendingMessage.value = false
+    .finally(() => {
+      callStarting.value = false
     })
-  }
-
-  const startUserCall = (callType: AvCallType) => {
-    if (callStarting.value || isSelf.value || !props.id) return
-    callStarting.value = true
-    ensureLivekitEnabled()
-      .then(() => avCallApi.inviteUser({ userId: props.id, callType }))
-      .then((res) => {
-        if (res.code === 0 && res.data?.sessionId) {
-          const chatSessionId = buildSessionId(props.id, SceneType.User, currentUserId.value)
-          void createCallWindow({
-            mode: callType,
-            callType,
-            sessionId: res.data.sessionId,
-            sceneType: 'user',
-            peerId: props.id,
-            displayName: displayName.value || props.id,
-            chatSessionId
-          })
-          return
-        }
-        window.$message.error(res.msg)
-      })
-      .catch((error) => {
-        window.$message.error(t(isLivekitDisabledError(error) ? 'audioVideoCall.disabled' : livekitErrorI18nKey(error)))
-      })
-      .finally(() => {
-        callStarting.value = false
-      })
-  }
+}
 </script>
 
 <style scoped lang="scss">

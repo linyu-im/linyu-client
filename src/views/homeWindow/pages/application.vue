@@ -190,485 +190,482 @@
 </template>
 
 <script setup lang="ts">
-  defineOptions({ name: 'application' })
-  import { open, save } from '@tauri-apps/plugin-dialog'
-  import type { CSSProperties } from 'vue'
-  import { applicationApi } from '@/api'
-  import PluginCard from '@/components/Application/PluginCard.vue'
-  import PluginDetailDrawer from '@/components/Application/PluginDetailDrawer.vue'
-  import * as pluginService from '@/services/pluginService'
-  import { usePluginStore } from '@/stores/app/plugin'
-  import { useUserStore } from '@/stores/user/user'
-  import type { Application } from '@/types/api/application'
-  import type { PluginCardModel, PluginCenterView, PreparedPlugin } from '@/types/plugin'
-  import { createPluginRuntimeWindow, createPluginUiWindow } from '@/utils/desktop/window'
-  import { useI18n } from 'vue-i18n'
+defineOptions({ name: 'application' })
+import { open, save } from '@tauri-apps/plugin-dialog'
+import type { CSSProperties } from 'vue'
+import { applicationApi } from '@/api'
+import PluginCard from '@/components/Application/PluginCard.vue'
+import PluginDetailDrawer from '@/components/Application/PluginDetailDrawer.vue'
+import * as pluginService from '@/services/pluginService'
+import { usePluginStore } from '@/stores/app/plugin'
+import { useUserStore } from '@/stores/user/user'
+import type { Application } from '@/types/api/application'
+import type { PluginCardModel, PluginCenterView, PreparedPlugin } from '@/types/plugin'
+import { createPluginRuntimeWindow, createPluginUiWindow } from '@/utils/desktop/window'
+import { useI18n } from 'vue-i18n'
 
-  const { t } = useI18n()
-  const pluginStore = usePluginStore()
-  const userStore = useUserStore()
-  const activeView = ref<PluginCenterView>('market')
-  const searchKeyword = ref('')
-  const applicationList = ref<Application[]>([])
-  const loading = ref(false)
-  const selectedId = ref('')
-  const showDetail = ref(false)
-  const showPermissionModal = ref(false)
-  const pendingInstall = ref<PluginCardModel | null>(null)
-  const pendingPrepared = ref<PreparedPlugin | null>(null)
-  const removalTarget = ref<PluginCardModel | null>(null)
-  const preparingId = ref('')
-  const committing = ref(false)
-  const exportingId = ref('')
-  const reloadingId = ref('')
-  const removing = ref(false)
-  const showRemovalModal = ref(false)
-  const deletePluginData = ref(false)
-  const pluginModalStyle = {
-    width: 'min(520px, calc(100vw - 48px))',
-    maxWidth: 'calc(100vw - 48px)',
-    maxHeight: 'calc(100vh - 48px)',
-    display: 'flex',
-    flexDirection: 'column',
-    overflow: 'hidden',
-    color: 'var(--text-color)',
-    backgroundColor: 'var(--bg-primary-color)',
-    '--n-color': 'var(--bg-primary-color)',
-    '--n-color-modal': 'var(--bg-primary-color)',
-    '--n-text-color': 'var(--text-color)',
-    '--n-title-text-color': 'var(--text-color)',
-    '--n-border-color': 'var(--border-color)'
-  } as CSSProperties
+const { t } = useI18n()
+const pluginStore = usePluginStore()
+const userStore = useUserStore()
+const activeView = ref<PluginCenterView>('market')
+const searchKeyword = ref('')
+const applicationList = ref<Application[]>([])
+const loading = ref(false)
+const selectedId = ref('')
+const showDetail = ref(false)
+const showPermissionModal = ref(false)
+const pendingInstall = ref<PluginCardModel | null>(null)
+const pendingPrepared = ref<PreparedPlugin | null>(null)
+const removalTarget = ref<PluginCardModel | null>(null)
+const preparingId = ref('')
+const committing = ref(false)
+const exportingId = ref('')
+const reloadingId = ref('')
+const removing = ref(false)
+const showRemovalModal = ref(false)
+const deletePluginData = ref(false)
+const pluginModalStyle = {
+  width: 'min(520px, calc(100vw - 48px))',
+  maxWidth: 'calc(100vw - 48px)',
+  maxHeight: 'calc(100vh - 48px)',
+  display: 'flex',
+  flexDirection: 'column',
+  overflow: 'hidden',
+  color: 'var(--text-color)',
+  backgroundColor: 'var(--bg-primary-color)',
+  '--n-color': 'var(--bg-primary-color)',
+  '--n-color-modal': 'var(--bg-primary-color)',
+  '--n-text-color': 'var(--text-color)',
+  '--n-title-text-color': 'var(--text-color)',
+  '--n-border-color': 'var(--border-color)'
+} as CSSProperties
 
-  const pluginModalScrollStyle = {
-    maxHeight: 'calc(100vh - 200px)',
-    overflowX: 'hidden',
-    overflowY: 'auto'
-  } as CSSProperties
+const pluginModalScrollStyle = {
+  maxHeight: 'calc(100vh - 200px)',
+  overflowX: 'hidden',
+  overflowY: 'auto'
+} as CSSProperties
 
-  const displayDevelopmentPath = (path?: string) => {
-    if (!path) return path
-    if (path.startsWith('\\\\?\\UNC\\')) return `\\\\${path.slice(8)}`
-    if (path.startsWith('\\\\?\\')) return path.slice(4)
-    return path
+const displayDevelopmentPath = (path?: string) => {
+  if (!path) return path
+  if (path.startsWith('\\\\?\\UNC\\')) return `\\\\${path.slice(8)}`
+  if (path.startsWith('\\\\?\\')) return path.slice(4)
+  return path
+}
+
+const installedApplicationMap = computed(
+  () => new Map(pluginStore.installedPlugins.map((item) => [item.applicationId || item.id, item]))
+)
+const marketApplicationMap = computed(() => new Map(applicationList.value.map((item) => [item.id, item])))
+
+const isNewerVersion = (candidate: string, current: string) => {
+  const [candidateCore, candidatePre] = candidate.split('-', 2)
+  const [currentCore, currentPre] = current.split('-', 2)
+  const candidateParts = candidateCore.split('.').map(Number)
+  const currentParts = currentCore.split('.').map(Number)
+  for (let index = 0; index < Math.max(candidateParts.length, currentParts.length); index += 1) {
+    const difference = (candidateParts[index] || 0) - (currentParts[index] || 0)
+    if (difference !== 0) return difference > 0
   }
+  if (!candidatePre && currentPre) return true
+  if (candidatePre && !currentPre) return false
+  return Boolean(candidatePre && currentPre && candidatePre.localeCompare(currentPre, undefined, { numeric: true }) > 0)
+}
 
-  const installedApplicationMap = computed(
-    () => new Map(pluginStore.installedPlugins.map((item) => [item.applicationId || item.id, item]))
-  )
-  const marketApplicationMap = computed(() => new Map(applicationList.value.map((item) => [item.id, item])))
-
-  const isNewerVersion = (candidate: string, current: string) => {
-    const [candidateCore, candidatePre] = candidate.split('-', 2)
-    const [currentCore, currentPre] = current.split('-', 2)
-    const candidateParts = candidateCore.split('.').map(Number)
-    const currentParts = currentCore.split('.').map(Number)
-    for (let index = 0; index < Math.max(candidateParts.length, currentParts.length); index += 1) {
-      const difference = (candidateParts[index] || 0) - (currentParts[index] || 0)
-      if (difference !== 0) return difference > 0
+const marketItems = computed<PluginCardModel[]>(() =>
+  applicationList.value.map((application) => {
+    const installed = installedApplicationMap.value.get(application.id)
+    const updateAvailable = Boolean(installed && isNewerVersion(application.version, installed.version))
+    return {
+      id: installed?.id || application.id,
+      name: application.appName,
+      version: installed?.version || application.version,
+      latestVersion: application.version,
+      description: application.description,
+      author: application.author,
+      iconUrl: application.iconUrl,
+      tags: application.tags,
+      source: 'official',
+      status: !installed
+        ? 'available'
+        : updateAvailable
+          ? 'update-available'
+          : installed.enabled
+            ? 'installed'
+            : 'disabled',
+      enabled: installed?.enabled ?? false,
+      busy: preparingId.value === application.id || pluginStore.operationIds.includes(installed?.id || application.id),
+      score: application.score,
+      getCount: application.getCount,
+      installedAt: installed?.installedAt,
+      permissions: installed?.grantedPermissions?.length
+        ? installed.grantedPermissions
+        : (application.pluginPermissions ?? []),
+      apiVersion: installed?.manifest.apiVersion || 1,
+      windows: installed?.manifest.windows || [],
+      application
     }
-    if (!candidatePre && currentPre) return true
-    if (candidatePre && !currentPre) return false
-    return Boolean(
-      candidatePre && currentPre && candidatePre.localeCompare(currentPre, undefined, { numeric: true }) > 0
-    )
-  }
+  })
+)
 
-  const marketItems = computed<PluginCardModel[]>(() =>
-    applicationList.value.map((application) => {
-      const installed = installedApplicationMap.value.get(application.id)
-      const updateAvailable = Boolean(installed && isNewerVersion(application.version, installed.version))
+const installedItems = computed<PluginCardModel[]>(() =>
+  pluginStore.installedPlugins
+    .filter((plugin) => plugin.source !== 'development')
+    .map((plugin) => {
+      const application = plugin.applicationId ? marketApplicationMap.value.get(plugin.applicationId) : undefined
+      const latestVersion = application?.version || plugin.version
       return {
-        id: installed?.id || application.id,
-        name: application.appName,
-        version: installed?.version || application.version,
-        latestVersion: application.version,
-        description: application.description,
-        author: application.author,
-        iconUrl: application.iconUrl,
-        tags: application.tags,
-        source: 'official',
-        status: !installed
-          ? 'available'
-          : updateAvailable
-            ? 'update-available'
-            : installed.enabled
-              ? 'installed'
-              : 'disabled',
-        enabled: installed?.enabled ?? false,
-        busy:
-          preparingId.value === application.id || pluginStore.operationIds.includes(installed?.id || application.id),
-        score: application.score,
-        getCount: application.getCount,
-        installedAt: installed?.installedAt,
-        permissions: installed?.grantedPermissions?.length
-          ? installed.grantedPermissions
-          : (application.pluginPermissions ?? []),
-        apiVersion: installed?.manifest.apiVersion || 1,
-        windows: installed?.manifest.windows || [],
-        application
-      }
-    })
-  )
-
-  const installedItems = computed<PluginCardModel[]>(() =>
-    pluginStore.installedPlugins
-      .filter((plugin) => plugin.source !== 'development')
-      .map((plugin) => {
-        const application = plugin.applicationId ? marketApplicationMap.value.get(plugin.applicationId) : undefined
-        const latestVersion = application?.version || plugin.version
-        return {
-          id: plugin.id,
-          name: plugin.name,
-          version: plugin.version,
-          latestVersion,
-          description: plugin.description,
-          author: plugin.author,
-          iconUrl: plugin.iconUrl,
-          tags: plugin.tags,
-          source: plugin.source === 'community' ? 'community' : plugin.source === 'local' ? 'local' : 'official',
-          status: isNewerVersion(latestVersion, plugin.version)
-            ? 'update-available'
-            : plugin.enabled
-              ? 'installed'
-              : 'disabled',
-          enabled: plugin.enabled,
-          busy: pluginStore.operationIds.includes(plugin.id) || preparingId.value === (application?.id || plugin.id),
-          installedAt: plugin.installedAt,
-          permissions: plugin.grantedPermissions,
-          apiVersion: plugin.manifest.apiVersion || 1,
-          windows: plugin.manifest.windows || [],
-          application
-        }
-      })
-  )
-
-  const developmentItems = computed<PluginCardModel[]>(() =>
-    pluginStore.installedPlugins
-      .filter((plugin) => plugin.source === 'development')
-      .map((plugin) => ({
         id: plugin.id,
         name: plugin.name,
         version: plugin.version,
-        latestVersion: plugin.version,
-        description: plugin.description || t('application.development.itemDescription'),
-        author: plugin.author || t('application.development.localAuthor'),
+        latestVersion,
+        description: plugin.description,
+        author: plugin.author,
         iconUrl: plugin.iconUrl,
         tags: plugin.tags,
-        source: 'local',
-        status: 'development',
+        source: plugin.source === 'community' ? 'community' : plugin.source === 'local' ? 'local' : 'official',
+        status: isNewerVersion(latestVersion, plugin.version)
+          ? 'update-available'
+          : plugin.enabled
+            ? 'installed'
+            : 'disabled',
         enabled: plugin.enabled,
-        busy:
-          pluginStore.operationIds.includes(plugin.id) ||
-          exportingId.value === plugin.id ||
-          reloadingId.value === plugin.id,
-        reloading: reloadingId.value === plugin.id,
-        exporting: exportingId.value === plugin.id,
+        busy: pluginStore.operationIds.includes(plugin.id) || preparingId.value === (application?.id || plugin.id),
         installedAt: plugin.installedAt,
-        developmentPath: displayDevelopmentPath(plugin.developmentPath),
         permissions: plugin.grantedPermissions,
         apiVersion: plugin.manifest.apiVersion || 1,
-        windows: plugin.manifest.windows || []
-      }))
-  )
-
-  const currentItems = computed(() => {
-    if (activeView.value === 'installed') return installedItems.value
-    if (activeView.value === 'development') return developmentItems.value
-    return marketItems.value
-  })
-
-  const visibleItems = computed(() => {
-    const keyword = searchKeyword.value.trim().toLocaleLowerCase()
-    if (!keyword) return currentItems.value
-    return currentItems.value.filter((item) => {
-      const searchable = [item.name, item.description, item.author, ...item.tags].join(' ').toLocaleLowerCase()
-      return searchable.includes(keyword)
-    })
-  })
-
-  const views = computed(() => [
-    {
-      value: 'market' as const,
-      label: t('application.views.market.title'),
-      icon: '#application',
-      count: marketItems.value.length
-    },
-    {
-      value: 'installed' as const,
-      label: t('application.views.installed.title'),
-      icon: '#check',
-      count: installedItems.value.length
-    },
-    {
-      value: 'development' as const,
-      label: t('application.views.development.title'),
-      icon: '#code',
-      count: developmentItems.value.length
-    }
-  ])
-
-  const currentViewTitle = computed(() => t(`application.views.${activeView.value}.title`))
-  const currentViewDescription = computed(() => t(`application.views.${activeView.value}.description`))
-  const emptyTitle = computed(() => t(`application.views.${activeView.value}.emptyTitle`))
-  const emptyDescription = computed(() => t(`application.views.${activeView.value}.emptyDescription`))
-  const selectedItem = computed(() => currentItems.value.find((item) => item.id === selectedId.value) || null)
-
-  const fetchApplicationList = () => {
-    loading.value = true
-    applicationApi.list({ keyword: '' }).then((res) => {
-      loading.value = false
-      if (res.code === 0 && res.data) {
-        applicationList.value = res.data
-        return
+        windows: plugin.manifest.windows || [],
+        application
       }
-      window.$message.error(res.msg)
     })
-  }
+)
 
-  const onSelectPlugin = (item: PluginCardModel) => {
-    selectedId.value = item.id
-    showDetail.value = true
-  }
+const developmentItems = computed<PluginCardModel[]>(() =>
+  pluginStore.installedPlugins
+    .filter((plugin) => plugin.source === 'development')
+    .map((plugin) => ({
+      id: plugin.id,
+      name: plugin.name,
+      version: plugin.version,
+      latestVersion: plugin.version,
+      description: plugin.description || t('application.development.itemDescription'),
+      author: plugin.author || t('application.development.localAuthor'),
+      iconUrl: plugin.iconUrl,
+      tags: plugin.tags,
+      source: 'local',
+      status: 'development',
+      enabled: plugin.enabled,
+      busy:
+        pluginStore.operationIds.includes(plugin.id) ||
+        exportingId.value === plugin.id ||
+        reloadingId.value === plugin.id,
+      reloading: reloadingId.value === plugin.id,
+      exporting: exportingId.value === plugin.id,
+      installedAt: plugin.installedAt,
+      developmentPath: displayDevelopmentPath(plugin.developmentPath),
+      permissions: plugin.grantedPermissions,
+      apiVersion: plugin.manifest.apiVersion || 1,
+      windows: plugin.manifest.windows || []
+    }))
+)
 
-  const formatPluginError = (error: unknown) => {
-    const raw = String(error)
-    const code = raw.match(/PLUGIN_[A-Z0-9_]+/)?.[0]
-    if (!code) return raw
-    const key = `application.errors.${code}`
-    const message = t(key)
-    return message === key ? raw : message
-  }
+const currentItems = computed(() => {
+  if (activeView.value === 'installed') return installedItems.value
+  if (activeView.value === 'development') return developmentItems.value
+  return marketItems.value
+})
 
-  const toPendingCard = (prepared: PreparedPlugin, application?: Application): PluginCardModel => ({
-    id: prepared.manifest.id,
-    name: prepared.manifest.name,
-    version: prepared.manifest.version,
-    latestVersion: prepared.manifest.version,
-    description: prepared.manifest.description,
-    author: prepared.manifest.publisher,
-    iconUrl: application?.iconUrl || '',
-    tags: application?.tags || [],
-    source: prepared.source === 'official' ? 'official' : 'local',
-    status: prepared.source === 'development' ? 'development' : 'available',
-    enabled: false,
-    developmentPath: prepared.source === 'development' ? t('application.development.pendingPath') : undefined,
-    permissions: prepared.manifest.permissions,
-    apiVersion: prepared.manifest.apiVersion || 1,
-    windows: prepared.manifest.windows || [],
-    application
+const visibleItems = computed(() => {
+  const keyword = searchKeyword.value.trim().toLocaleLowerCase()
+  if (!keyword) return currentItems.value
+  return currentItems.value.filter((item) => {
+    const searchable = [item.name, item.description, item.author, ...item.tags].join(' ').toLocaleLowerCase()
+    return searchable.includes(keyword)
   })
+})
 
-  const showPreparedInstall = (prepared: PreparedPlugin, application?: Application) => {
-    pendingPrepared.value = prepared
-    pendingInstall.value = toPendingCard(prepared, application)
-    showDetail.value = false
-    showPermissionModal.value = true
+const views = computed(() => [
+  {
+    value: 'market' as const,
+    label: t('application.views.market.title'),
+    icon: '#application',
+    count: marketItems.value.length
+  },
+  {
+    value: 'installed' as const,
+    label: t('application.views.installed.title'),
+    icon: '#check',
+    count: installedItems.value.length
+  },
+  {
+    value: 'development' as const,
+    label: t('application.views.development.title'),
+    icon: '#code',
+    count: developmentItems.value.length
   }
+])
 
-  const onRequestInstall = (item: PluginCardModel) => {
-    const application = item.application
-    if (!application?.pluginUrl) {
-      window.$message.error(t('application.errors.PLUGIN_URL_MISSING'))
+const currentViewTitle = computed(() => t(`application.views.${activeView.value}.title`))
+const currentViewDescription = computed(() => t(`application.views.${activeView.value}.description`))
+const emptyTitle = computed(() => t(`application.views.${activeView.value}.emptyTitle`))
+const emptyDescription = computed(() => t(`application.views.${activeView.value}.emptyDescription`))
+const selectedItem = computed(() => currentItems.value.find((item) => item.id === selectedId.value) || null)
+
+const fetchApplicationList = () => {
+  loading.value = true
+  applicationApi.list({ keyword: '' }).then((res) => {
+    loading.value = false
+    if (res.code === 0 && res.data) {
+      applicationList.value = res.data
       return
     }
-    preparingId.value = application.id
-    pluginService
-      .prepareRemote(application, userStore.authInfo.token)
-      .then((prepared) => showPreparedInstall(prepared, application))
-      .catch((error) => window.$message.error(formatPluginError(error)))
-      .finally(() => {
-        preparingId.value = ''
-      })
-  }
+    window.$message.error(res.msg)
+  })
+}
 
-  const onConfirmInstall = () => {
-    const prepared = pendingPrepared.value
-    const item = pendingInstall.value
-    if (!prepared || !item) return
-    committing.value = true
-    pluginStore
-      .commitInstall(prepared.transactionId, prepared.manifest.permissions)
-      .then(() => {
-        showPermissionModal.value = false
-        window.$message.success(t('application.messages.installed', { name: item.name }))
-        pendingPrepared.value = null
-        pendingInstall.value = null
-      })
-      .catch((error) => window.$message.error(formatPluginError(error)))
-      .finally(() => {
-        committing.value = false
-      })
-  }
+const onSelectPlugin = (item: PluginCardModel) => {
+  selectedId.value = item.id
+  showDetail.value = true
+}
 
-  const onCancelInstall = () => {
-    const transactionId = pendingPrepared.value?.transactionId
-    showPermissionModal.value = false
-    pendingPrepared.value = null
-    pendingInstall.value = null
-    if (transactionId) {
-      pluginService.abortInstall(transactionId).catch(() => undefined)
-    }
-  }
+const formatPluginError = (error: unknown) => {
+  const raw = String(error)
+  const code = raw.match(/PLUGIN_[A-Z0-9_]+/)?.[0]
+  if (!code) return raw
+  const key = `application.errors.${code}`
+  const message = t(key)
+  return message === key ? raw : message
+}
 
-  const onOpenPlugin = (item: PluginCardModel) => {
-    const plugin = pluginStore.installedPlugins.find((installed) => installed.id === item.id)
-    if (!plugin) return
-    createPluginUiWindow(plugin).catch((error) => {
-      window.$message.error(error instanceof Error ? error.message : String(error))
+const toPendingCard = (prepared: PreparedPlugin, application?: Application): PluginCardModel => ({
+  id: prepared.manifest.id,
+  name: prepared.manifest.name,
+  version: prepared.manifest.version,
+  latestVersion: prepared.manifest.version,
+  description: prepared.manifest.description,
+  author: prepared.manifest.publisher,
+  iconUrl: application?.iconUrl || '',
+  tags: application?.tags || [],
+  source: prepared.source === 'official' ? 'official' : 'local',
+  status: prepared.source === 'development' ? 'development' : 'available',
+  enabled: false,
+  developmentPath: prepared.source === 'development' ? t('application.development.pendingPath') : undefined,
+  permissions: prepared.manifest.permissions,
+  apiVersion: prepared.manifest.apiVersion || 1,
+  windows: prepared.manifest.windows || [],
+  application
+})
+
+const showPreparedInstall = (prepared: PreparedPlugin, application?: Application) => {
+  pendingPrepared.value = prepared
+  pendingInstall.value = toPendingCard(prepared, application)
+  showDetail.value = false
+  showPermissionModal.value = true
+}
+
+const onRequestInstall = (item: PluginCardModel) => {
+  const application = item.application
+  if (!application?.pluginUrl) {
+    window.$message.error(t('application.errors.PLUGIN_URL_MISSING'))
+    return
+  }
+  preparingId.value = application.id
+  pluginService
+    .prepareRemote(application, userStore.authInfo.token)
+    .then((prepared) => showPreparedInstall(prepared, application))
+    .catch((error) => window.$message.error(formatPluginError(error)))
+    .finally(() => {
+      preparingId.value = ''
     })
+}
+
+const onConfirmInstall = () => {
+  const prepared = pendingPrepared.value
+  const item = pendingInstall.value
+  if (!prepared || !item) return
+  committing.value = true
+  pluginStore
+    .commitInstall(prepared.transactionId, prepared.manifest.permissions)
+    .then(() => {
+      showPermissionModal.value = false
+      window.$message.success(t('application.messages.installed', { name: item.name }))
+      pendingPrepared.value = null
+      pendingInstall.value = null
+    })
+    .catch((error) => window.$message.error(formatPluginError(error)))
+    .finally(() => {
+      committing.value = false
+    })
+}
+
+const onCancelInstall = () => {
+  const transactionId = pendingPrepared.value?.transactionId
+  showPermissionModal.value = false
+  pendingPrepared.value = null
+  pendingInstall.value = null
+  if (transactionId) {
+    pluginService.abortInstall(transactionId).catch(() => undefined)
   }
+}
 
-  const normalizePermissions = (permissions: PluginCardModel['permissions']) =>
-    permissions.map((permission) => JSON.stringify({ name: permission.name, scope: permission.scope ?? null })).sort()
+const onOpenPlugin = (item: PluginCardModel) => {
+  const plugin = pluginStore.installedPlugins.find((installed) => installed.id === item.id)
+  if (!plugin) return
+  createPluginUiWindow(plugin).catch((error) => {
+    window.$message.error(error instanceof Error ? error.message : String(error))
+  })
+}
 
-  const onReloadPlugin = (item: PluginCardModel) => {
-    if (!item.developmentPath) return
-    const installed = pluginStore.installedPlugins.find((plugin) => plugin.id === item.id)
-    reloadingId.value = item.id
-    pluginService
-      .prepareDevelopment(item.developmentPath)
-      .then((prepared) => {
-        const currentPermissions = normalizePermissions(installed?.grantedPermissions || [])
-        const nextPermissions = normalizePermissions(prepared.manifest.permissions)
-        if (JSON.stringify(currentPermissions) !== JSON.stringify(nextPermissions)) {
-          showPreparedInstall(prepared)
-          return undefined
-        }
-        return pluginStore.commitInstall(prepared.transactionId, installed?.grantedPermissions || []).then(() => {
-          window.$message.success(t('application.messages.reloaded', { name: item.name }))
+const normalizePermissions = (permissions: PluginCardModel['permissions']) =>
+  permissions.map((permission) => JSON.stringify({ name: permission.name, scope: permission.scope ?? null })).sort()
+
+const onReloadPlugin = (item: PluginCardModel) => {
+  if (!item.developmentPath) return
+  const installed = pluginStore.installedPlugins.find((plugin) => plugin.id === item.id)
+  reloadingId.value = item.id
+  pluginService
+    .prepareDevelopment(item.developmentPath)
+    .then((prepared) => {
+      const currentPermissions = normalizePermissions(installed?.grantedPermissions || [])
+      const nextPermissions = normalizePermissions(prepared.manifest.permissions)
+      if (JSON.stringify(currentPermissions) !== JSON.stringify(nextPermissions)) {
+        showPreparedInstall(prepared)
+        return undefined
+      }
+      return pluginStore.commitInstall(prepared.transactionId, installed?.grantedPermissions || []).then(() => {
+        window.$message.success(t('application.messages.reloaded', { name: item.name }))
+      })
+    })
+    .catch((error) => window.$message.error(formatPluginError(error)))
+    .finally(() => {
+      reloadingId.value = ''
+    })
+}
+
+const onExportPlugin = (item: PluginCardModel) => {
+  save({
+    title: t('application.development.exportTitle'),
+    defaultPath: `${item.id}-${item.version}.lyp`,
+    filters: [{ name: t('application.development.packageFilter'), extensions: ['lyp'] }]
+  })
+    .then((destination) => {
+      if (!destination) return
+      exportingId.value = item.id
+      pluginService
+        .exportDevelopment(item.id, destination)
+        .then((path) => window.$message.success(t('application.messages.exported', { path })))
+        .catch((error) => window.$message.error(formatPluginError(error)))
+        .finally(() => {
+          exportingId.value = ''
         })
-      })
-      .catch((error) => window.$message.error(formatPluginError(error)))
-      .finally(() => {
-        reloadingId.value = ''
-      })
-  }
-
-  const onExportPlugin = (item: PluginCardModel) => {
-    save({
-      title: t('application.development.exportTitle'),
-      defaultPath: `${item.id}-${item.version}.lyp`,
-      filters: [{ name: t('application.development.packageFilter'), extensions: ['lyp'] }]
     })
-      .then((destination) => {
-        if (!destination) return
-        exportingId.value = item.id
-        pluginService
-          .exportDevelopment(item.id, destination)
-          .then((path) => window.$message.success(t('application.messages.exported', { path })))
-          .catch((error) => window.$message.error(formatPluginError(error)))
-          .finally(() => {
-            exportingId.value = ''
-          })
-      })
-      .catch((error) => window.$message.error(formatPluginError(error)))
-  }
+    .catch((error) => window.$message.error(formatPluginError(error)))
+}
 
-  const onUninstallPlugin = (item: PluginCardModel) => {
-    removalTarget.value = item
-    deletePluginData.value = false
-    showRemovalModal.value = true
-  }
+const onUninstallPlugin = (item: PluginCardModel) => {
+  removalTarget.value = item
+  deletePluginData.value = false
+  showRemovalModal.value = true
+}
 
-  const onConfirmUninstall = () => {
-    const item = removalTarget.value
-    if (!item) return
-    removing.value = true
-    pluginStore
-      .uninstallPlugin(item.id, deletePluginData.value)
-      .then(() => {
-        const message =
-          item.status === 'development' ? 'application.messages.unloaded' : 'application.messages.uninstalled'
-        window.$message.success(t(message, { name: item.name }))
-        showDetail.value = false
-        showRemovalModal.value = false
-        removalTarget.value = null
-      })
-      .catch((error) => window.$message.error(formatPluginError(error)))
-      .finally(() => {
-        removing.value = false
-      })
-  }
-
-  const onUpdatePlugin = (item: PluginCardModel) => {
-    const record = pluginStore.installedPlugins.find((plugin) => plugin.id === item.id)
-    const application = record?.applicationId ? marketApplicationMap.value.get(record.applicationId) : item.application
-    if (!application) {
-      window.$message.error(t('application.errors.PLUGIN_UPDATE_METADATA_MISSING'))
-      return
-    }
-    onRequestInstall({ ...item, application })
-  }
-
-  const onTogglePlugin = (item: PluginCardModel, enabled: boolean) => {
-    pluginStore.setPluginEnabled(item.id, enabled).catch((error) => window.$message.error(formatPluginError(error)))
-  }
-
-  const onLoadDevelopmentPlugin = () => {
-    if (!pluginStore.developerMode) {
-      window.$message.info(t('application.development.enableFirst'))
-      return
-    }
-    open({ directory: true, multiple: false, title: t('application.development.selectFolder') }).then((selected) => {
-      if (typeof selected !== 'string') return
-      pluginService
-        .prepareDevelopment(selected)
-        .then((prepared) => showPreparedInstall(prepared))
-        .catch((error) => window.$message.error(formatPluginError(error)))
+const onConfirmUninstall = () => {
+  const item = removalTarget.value
+  if (!item) return
+  removing.value = true
+  pluginStore
+    .uninstallPlugin(item.id, deletePluginData.value)
+    .then(() => {
+      const message =
+        item.status === 'development' ? 'application.messages.unloaded' : 'application.messages.uninstalled'
+      window.$message.success(t(message, { name: item.name }))
+      showDetail.value = false
+      showRemovalModal.value = false
+      removalTarget.value = null
     })
-  }
-
-  const onLoadLocalPackage = () => {
-    if (!pluginStore.developerMode) {
-      window.$message.info(t('application.development.enableFirst'))
-      return
-    }
-    open({
-      directory: false,
-      multiple: false,
-      title: t('application.development.selectPackage'),
-      filters: [{ name: t('application.development.packageFilter'), extensions: ['lyp', 'zip'] }]
-    }).then((selected) => {
-      if (typeof selected !== 'string') return
-      pluginService
-        .prepareLocal(selected)
-        .then((prepared) => showPreparedInstall(prepared))
-        .catch((error) => window.$message.error(formatPluginError(error)))
+    .catch((error) => window.$message.error(formatPluginError(error)))
+    .finally(() => {
+      removing.value = false
     })
-  }
+}
 
-  const permissionTitle = (name: string) => {
-    const key = `application.permissions.${name.replace(/\./g, '_')}.title`
-    const value = t(key)
-    return value === key ? name : value
+const onUpdatePlugin = (item: PluginCardModel) => {
+  const record = pluginStore.installedPlugins.find((plugin) => plugin.id === item.id)
+  const application = record?.applicationId ? marketApplicationMap.value.get(record.applicationId) : item.application
+  if (!application) {
+    window.$message.error(t('application.errors.PLUGIN_UPDATE_METADATA_MISSING'))
+    return
   }
+  onRequestInstall({ ...item, application })
+}
 
-  const permissionDescription = (name: string) => {
-    const key = `application.permissions.${name.replace(/\./g, '_')}.description`
-    const value = t(key)
-    return value === key ? t('application.permissions.defaultDescription') : value
+const onTogglePlugin = (item: PluginCardModel, enabled: boolean) => {
+  pluginStore.setPluginEnabled(item.id, enabled).catch((error) => window.$message.error(formatPluginError(error)))
+}
+
+const onLoadDevelopmentPlugin = () => {
+  if (!pluginStore.developerMode) {
+    window.$message.info(t('application.development.enableFirst'))
+    return
   }
-
-  const formatPermissionScope = (scope: unknown) => {
-    if (typeof scope === 'string') return scope
-    try {
-      return JSON.stringify(scope)
-    } catch {
-      return ''
-    }
-  }
-
-  onMounted(() => {
-    fetchApplicationList()
-    pluginStore.refresh().catch((error) => window.$message.error(formatPluginError(error)))
-    createPluginRuntimeWindow().catch((error) => console.error('[plugin-runtime] window creation failed', error))
+  open({ directory: true, multiple: false, title: t('application.development.selectFolder') }).then((selected) => {
+    if (typeof selected !== 'string') return
+    pluginService
+      .prepareDevelopment(selected)
+      .then((prepared) => showPreparedInstall(prepared))
+      .catch((error) => window.$message.error(formatPluginError(error)))
   })
+}
 
-  onActivated(() => {
-    fetchApplicationList()
-    pluginStore.refresh().catch((error) => window.$message.error(formatPluginError(error)))
+const onLoadLocalPackage = () => {
+  if (!pluginStore.developerMode) {
+    window.$message.info(t('application.development.enableFirst'))
+    return
+  }
+  open({
+    directory: false,
+    multiple: false,
+    title: t('application.development.selectPackage'),
+    filters: [{ name: t('application.development.packageFilter'), extensions: ['lyp', 'zip'] }]
+  }).then((selected) => {
+    if (typeof selected !== 'string') return
+    pluginService
+      .prepareLocal(selected)
+      .then((prepared) => showPreparedInstall(prepared))
+      .catch((error) => window.$message.error(formatPluginError(error)))
   })
+}
+
+const permissionTitle = (name: string) => {
+  const key = `application.permissions.${name.replace(/\./g, '_')}.title`
+  const value = t(key)
+  return value === key ? name : value
+}
+
+const permissionDescription = (name: string) => {
+  const key = `application.permissions.${name.replace(/\./g, '_')}.description`
+  const value = t(key)
+  return value === key ? t('application.permissions.defaultDescription') : value
+}
+
+const formatPermissionScope = (scope: unknown) => {
+  if (typeof scope === 'string') return scope
+  try {
+    return JSON.stringify(scope)
+  } catch {
+    return ''
+  }
+}
+
+onMounted(() => {
+  fetchApplicationList()
+  pluginStore.refresh().catch((error) => window.$message.error(formatPluginError(error)))
+  createPluginRuntimeWindow().catch((error) => console.error('[plugin-runtime] window creation failed', error))
+})
+
+onActivated(() => {
+  fetchApplicationList()
+  pluginStore.refresh().catch((error) => window.$message.error(formatPluginError(error)))
+})
 </script>
 
 <style scoped lang="scss">

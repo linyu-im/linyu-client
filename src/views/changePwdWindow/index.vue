@@ -94,170 +94,170 @@
 </template>
 
 <script setup lang="ts">
-  import SvgIconButton from '@/components/SvgIconButton.vue'
-  import { passwordApi } from '@/api'
-  import { CHANGE_PWD_WINDOW_LABEL } from '@/constants/window'
-  import { useUserStore } from '@/stores/user/user'
-  import { returnToLogin } from '@/utils/auth/returnToLogin'
-  import {
-    closeCurrentWindow,
-    createLoginWindow,
-    minimizeCurrentWindow,
-    ShowCurrentWindow,
-    type ChangePwdWindowMode
-  } from '@/utils/desktop/window'
-  import { useI18n } from 'vue-i18n'
-  import { useRoute } from 'vue-router'
+import SvgIconButton from '@/components/SvgIconButton.vue'
+import { passwordApi } from '@/api'
+import { CHANGE_PWD_WINDOW_LABEL } from '@/constants/window'
+import { useUserStore } from '@/stores/user/user'
+import { returnToLogin } from '@/utils/auth/returnToLogin'
+import {
+  closeCurrentWindow,
+  createLoginWindow,
+  minimizeCurrentWindow,
+  ShowCurrentWindow,
+  type ChangePwdWindowMode
+} from '@/utils/desktop/window'
+import { useI18n } from 'vue-i18n'
+import { useRoute } from 'vue-router'
 
-  const { t } = useI18n()
-  const route = useRoute()
-  const userStore = useUserStore()
+const { t } = useI18n()
+const route = useRoute()
+const userStore = useUserStore()
 
-  const mode = computed<ChangePwdWindowMode>(() => (route.query.mode === 'change' ? 'change' : 'recover'))
-  const pageTitle = computed(() => (mode.value === 'change' ? t('changePwd.titleChange') : t('changePwd.titleRecover')))
+const mode = computed<ChangePwdWindowMode>(() => (route.query.mode === 'change' ? 'change' : 'recover'))
+const pageTitle = computed(() => (mode.value === 'change' ? t('changePwd.titleChange') : t('changePwd.titleRecover')))
 
-  const step = ref<'form' | 'success'>('form')
-  const form = ref({
-    email: '',
-    code: '',
-    password: '',
-    confirmPassword: ''
-  })
-  const codeCountdown = ref(0)
-  const sendingCode = ref(false)
-  const submitting = ref(false)
-  let codeTimer: ReturnType<typeof setInterval> | null = null
+const step = ref<'form' | 'success'>('form')
+const form = ref({
+  email: '',
+  code: '',
+  password: '',
+  confirmPassword: ''
+})
+const codeCountdown = ref(0)
+const sendingCode = ref(false)
+const submitting = ref(false)
+let codeTimer: ReturnType<typeof setInterval> | null = null
 
-  const onlyAllowCode = (value: string) => /^\d*$/.test(value)
+const onlyAllowCode = (value: string) => /^\d*$/.test(value)
 
-  const isValidEmail = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+const isValidEmail = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
 
-  const isValidPassword = (password: string) => {
-    if (password.length < 8 || password.length > 20) return false
-    const hasLetter = /[a-zA-Z]/.test(password)
-    const hasNumber = /\d/.test(password)
-    const hasSpecial = /[^a-zA-Z0-9]/.test(password)
-    return hasLetter && hasNumber && hasSpecial
+const isValidPassword = (password: string) => {
+  if (password.length < 8 || password.length > 20) return false
+  const hasLetter = /[a-zA-Z]/.test(password)
+  const hasNumber = /\d/.test(password)
+  const hasSpecial = /[^a-zA-Z0-9]/.test(password)
+  return hasLetter && hasNumber && hasSpecial
+}
+
+const sendCodeDisabled = computed(() => !form.value.email.trim() || codeCountdown.value > 0 || sendingCode.value)
+
+const sendCodeText = computed(() => {
+  if (codeCountdown.value > 0) {
+    return t('changePwd.form.resendCode', { seconds: codeCountdown.value })
   }
+  return t('changePwd.form.sendCode')
+})
 
-  const sendCodeDisabled = computed(() => !form.value.email.trim() || codeCountdown.value > 0 || sendingCode.value)
+const submitDisabled = computed(() => {
+  return (
+    !form.value.email.trim() ||
+    !form.value.code.trim() ||
+    !form.value.password ||
+    !form.value.confirmPassword ||
+    submitting.value
+  )
+})
 
-  const sendCodeText = computed(() => {
-    if (codeCountdown.value > 0) {
-      return t('changePwd.form.resendCode', { seconds: codeCountdown.value })
-    }
-    return t('changePwd.form.sendCode')
-  })
-
-  const submitDisabled = computed(() => {
-    return (
-      !form.value.email.trim() ||
-      !form.value.code.trim() ||
-      !form.value.password ||
-      !form.value.confirmPassword ||
-      submitting.value
-    )
-  })
-
-  const clearCodeTimer = () => {
-    if (codeTimer) {
-      clearInterval(codeTimer)
-      codeTimer = null
-    }
+const clearCodeTimer = () => {
+  if (codeTimer) {
+    clearInterval(codeTimer)
+    codeTimer = null
   }
+}
 
-  const startCodeCountdown = () => {
-    clearCodeTimer()
-    codeCountdown.value = 60
-    codeTimer = setInterval(() => {
-      if (codeCountdown.value <= 1) {
-        codeCountdown.value = 0
-        clearCodeTimer()
+const startCodeCountdown = () => {
+  clearCodeTimer()
+  codeCountdown.value = 60
+  codeTimer = setInterval(() => {
+    if (codeCountdown.value <= 1) {
+      codeCountdown.value = 0
+      clearCodeTimer()
+      return
+    }
+    codeCountdown.value -= 1
+  }, 1000)
+}
+
+const onSendCode = () => {
+  if (sendCodeDisabled.value) return
+  const email = form.value.email.trim()
+  if (!isValidEmail(email)) {
+    window.$message.error(t('changePwd.form.emailInvalid'))
+    return
+  }
+  sendingCode.value = true
+  passwordApi
+    .sendEmailCode({ email })
+    .then((res) => {
+      if (res.code === 0) {
+        startCodeCountdown()
+        window.$message.success(t('changePwd.form.sendCodeSuccess'))
         return
       }
-      codeCountdown.value -= 1
-    }, 1000)
-  }
-
-  const onSendCode = () => {
-    if (sendCodeDisabled.value) return
-    const email = form.value.email.trim()
-    if (!isValidEmail(email)) {
-      window.$message.error(t('changePwd.form.emailInvalid'))
-      return
-    }
-    sendingCode.value = true
-    passwordApi
-      .sendEmailCode({ email })
-      .then((res) => {
-        if (res.code === 0) {
-          startCodeCountdown()
-          window.$message.success(t('changePwd.form.sendCodeSuccess'))
-          return
-        }
-        window.$message.error(res.msg)
-      })
-      .finally(() => {
-        sendingCode.value = false
-      })
-  }
-
-  const onSubmit = () => {
-    if (submitDisabled.value) return
-    const email = form.value.email.trim()
-    const code = form.value.code.trim()
-    const password = form.value.password
-    const confirmPassword = form.value.confirmPassword
-
-    if (!isValidEmail(email)) {
-      window.$message.error(t('changePwd.form.emailInvalid'))
-      return
-    }
-    if (!isValidPassword(password)) {
-      window.$message.error(t('changePwd.form.passwordInvalid'))
-      return
-    }
-    if (password !== confirmPassword) {
-      window.$message.error(t('changePwd.form.passwordMismatch'))
-      return
-    }
-
-    submitting.value = true
-    passwordApi
-      .reset({ email, code, password, confirmPassword })
-      .then((res) => {
-        if (res.code === 0) {
-          step.value = 'success'
-          void returnToLogin({
-            reason: 'passwordReset',
-            silent: true,
-            retainLabels: [CHANGE_PWD_WINDOW_LABEL]
-          })
-          return
-        }
-        window.$message.error(res.msg)
-      })
-      .finally(() => {
-        submitting.value = false
-      })
-  }
-
-  const onBackToLogin = () => {
-    void createLoginWindow().then(() => closeCurrentWindow())
-  }
-
-  onMounted(() => {
-    if (mode.value === 'change') {
-      form.value.email = userStore.userInfo.email || ''
-    }
-    nextTick(() => {
-      ShowCurrentWindow()
+      window.$message.error(res.msg)
     })
-  })
+    .finally(() => {
+      sendingCode.value = false
+    })
+}
 
-  onUnmounted(() => {
-    clearCodeTimer()
+const onSubmit = () => {
+  if (submitDisabled.value) return
+  const email = form.value.email.trim()
+  const code = form.value.code.trim()
+  const password = form.value.password
+  const confirmPassword = form.value.confirmPassword
+
+  if (!isValidEmail(email)) {
+    window.$message.error(t('changePwd.form.emailInvalid'))
+    return
+  }
+  if (!isValidPassword(password)) {
+    window.$message.error(t('changePwd.form.passwordInvalid'))
+    return
+  }
+  if (password !== confirmPassword) {
+    window.$message.error(t('changePwd.form.passwordMismatch'))
+    return
+  }
+
+  submitting.value = true
+  passwordApi
+    .reset({ email, code, password, confirmPassword })
+    .then((res) => {
+      if (res.code === 0) {
+        step.value = 'success'
+        void returnToLogin({
+          reason: 'passwordReset',
+          silent: true,
+          retainLabels: [CHANGE_PWD_WINDOW_LABEL]
+        })
+        return
+      }
+      window.$message.error(res.msg)
+    })
+    .finally(() => {
+      submitting.value = false
+    })
+}
+
+const onBackToLogin = () => {
+  void createLoginWindow().then(() => closeCurrentWindow())
+}
+
+onMounted(() => {
+  if (mode.value === 'change') {
+    form.value.email = userStore.userInfo.email || ''
+  }
+  nextTick(() => {
+    ShowCurrentWindow()
   })
+})
+
+onUnmounted(() => {
+  clearCodeTimer()
+})
 </script>
 
 <style lang="scss" scoped>

@@ -23,33 +23,33 @@
 </template>
 
 <script setup lang="ts">
-  import { useRoute } from 'vue-router'
-  import MomentFeed from '@/components/Moment/MomentFeed.vue'
-  import {
-    closeCurrentWindow,
-    minimizeCurrentWindow,
-    restoreOrMaximizeCurrentWindow,
-    ShowCurrentWindow
-  } from '@/utils/desktop/window'
-  import { useI18n } from 'vue-i18n'
+import { useRoute } from 'vue-router'
+import MomentFeed from '@/components/Moment/MomentFeed.vue'
+import {
+  closeCurrentWindow,
+  minimizeCurrentWindow,
+  restoreOrMaximizeCurrentWindow,
+  ShowCurrentWindow
+} from '@/utils/desktop/window'
+import { useI18n } from 'vue-i18n'
 
-  const { t } = useI18n()
-  const route = useRoute()
+const { t } = useI18n()
+const route = useRoute()
 
-  const isMaximized = ref(false)
+const isMaximized = ref(false)
 
-  const userId = computed(() => {
-    const raw = route.query.userId
-    return typeof raw === 'string' ? raw : ''
-  })
+const userId = computed(() => {
+  const raw = route.query.userId
+  return typeof raw === 'string' ? raw : ''
+})
 
-  const onSettings = () => {
-    window.$message.info(t('moment.cover.todo'))
-  }
+const onSettings = () => {
+  window.$message.info(t('moment.cover.todo'))
+}
 
-  onMounted(() => {
-    ShowCurrentWindow()
-  })
+onMounted(() => {
+  ShowCurrentWindow()
+})
 </script>
 
 <style scoped lang="scss">

@@ -42,36 +42,36 @@
 </template>
 
 <script setup lang="ts">
-  import { useI18n } from 'vue-i18n'
-  import { SCREENSHOT_PRESET_COLORS } from '@/constants/screenshot'
+import { useI18n } from 'vue-i18n'
+import { SCREENSHOT_PRESET_COLORS } from '@/constants/screenshot'
 
-  interface Props {
-    strokeWidth: number
-    strokeColor: string
-    anchorLeft?: number
-  }
+interface Props {
+  strokeWidth: number
+  strokeColor: string
+  anchorLeft?: number
+}
 
-  const props = withDefaults(defineProps<Props>(), {
-    anchorLeft: 34
-  })
+const props = withDefaults(defineProps<Props>(), {
+  anchorLeft: 34
+})
 
-  const emit = defineEmits<{
-    'update:strokeWidth': [value: number]
-    'update:strokeColor': [value: string]
-  }>()
+const emit = defineEmits<{
+  'update:strokeWidth': [value: number]
+  'update:strokeColor': [value: string]
+}>()
 
-  const { t } = useI18n()
-  const presetColors = SCREENSHOT_PRESET_COLORS
+const { t } = useI18n()
+const presetColors = SCREENSHOT_PRESET_COLORS
 
-  const strokeWidthModel = computed({
-    get: () => props.strokeWidth,
-    set: (value: number) => emit('update:strokeWidth', value)
-  })
+const strokeWidthModel = computed({
+  get: () => props.strokeWidth,
+  set: (value: number) => emit('update:strokeWidth', value)
+})
 
-  const strokeColorModel = computed({
-    get: () => props.strokeColor,
-    set: (value: string) => emit('update:strokeColor', value)
-  })
+const strokeColorModel = computed({
+  get: () => props.strokeColor,
+  set: (value: string) => emit('update:strokeColor', value)
+})
 </script>
 
 <style lang="scss" scoped>

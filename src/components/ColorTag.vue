@@ -10,10 +10,10 @@
 </template>
 
 <script setup lang="ts">
-  defineProps<{
-    label: string
-    color: string
-  }>()
+defineProps<{
+  label: string
+  color: string
+}>()
 </script>
 
 <style scoped lang="scss">

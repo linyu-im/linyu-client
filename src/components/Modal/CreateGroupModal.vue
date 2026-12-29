@@ -83,119 +83,119 @@
 </template>
 
 <script setup lang="ts">
-  import { contactsApi, groupApi } from '@/api'
-  import { useEscapeOverlay } from '@/composables/useEscapeOverlayStack'
-  import { SceneType } from '@/constants/common'
-  import { useHomeTabStore } from '@/stores/app/homeTab'
-  import type { Contact } from '@/types/api/contacts'
-  import { syncGroupAvatarAfterCreate } from '@/utils/common/groupAvatar'
-  import { useI18n } from 'vue-i18n'
+import { contactsApi, groupApi } from '@/api'
+import { useEscapeOverlay } from '@/composables/useEscapeOverlayStack'
+import { SceneType } from '@/constants/common'
+import { useHomeTabStore } from '@/stores/app/homeTab'
+import type { Contact } from '@/types/api/contacts'
+import { syncGroupAvatarAfterCreate } from '@/utils/common/groupAvatar'
+import { useI18n } from 'vue-i18n'
 
-  const visible = defineModel<boolean>('show', { default: false })
+const visible = defineModel<boolean>('show', { default: false })
 
-  const { t } = useI18n()
-  const homeTabStore = useHomeTabStore()
+const { t } = useI18n()
+const homeTabStore = useHomeTabStore()
 
-  useEscapeOverlay(() => {
-    visible.value = false
-  }, visible)
+useEscapeOverlay(() => {
+  visible.value = false
+}, visible)
 
-  const searchKeyword = ref('')
-  const selectedIds = ref<Set<string>>(new Set())
-  const friendList = ref<Contact[]>([])
-  const friendListLoading = ref(false)
-  const creating = ref(false)
+const searchKeyword = ref('')
+const selectedIds = ref<Set<string>>(new Set())
+const friendList = ref<Contact[]>([])
+const friendListLoading = ref(false)
+const creating = ref(false)
 
-  const getFriendDisplayName = (contact: Contact) => contact.remark || contact.username
+const getFriendDisplayName = (contact: Contact) => contact.remark || contact.username
 
-  const matchKeyword = (name: string) => {
-    const keyword = searchKeyword.value.trim().toLowerCase()
-    if (!keyword) return true
-    return name.toLowerCase().includes(keyword)
+const matchKeyword = (name: string) => {
+  const keyword = searchKeyword.value.trim().toLowerCase()
+  if (!keyword) return true
+  return name.toLowerCase().includes(keyword)
+}
+
+const filteredFriends = computed(() =>
+  friendList.value.filter((contact) => matchKeyword(getFriendDisplayName(contact)))
+)
+
+const contactMap = computed(() => {
+  const map = new Map<string, Contact>()
+  for (const contact of friendList.value) {
+    map.set(contact.id, contact)
   }
+  return map
+})
 
-  const filteredFriends = computed(() =>
-    friendList.value.filter((contact) => matchKeyword(getFriendDisplayName(contact)))
-  )
+const selectedFriends = computed(() =>
+  [...selectedIds.value]
+    .map((id) => contactMap.value.get(id))
+    .filter((contact): contact is Contact => contact !== undefined)
+)
 
-  const contactMap = computed(() => {
-    const map = new Map<string, Contact>()
-    for (const contact of friendList.value) {
-      map.set(contact.id, contact)
-    }
-    return map
-  })
-
-  const selectedFriends = computed(() =>
-    [...selectedIds.value]
-      .map((id) => contactMap.value.get(id))
-      .filter((contact): contact is Contact => contact !== undefined)
-  )
-
-  const fetchFriendList = () => {
-    if (friendListLoading.value) return
-    friendListLoading.value = true
-    contactsApi.friendList().then((res) => {
-      if (res.code === 0 && res.data) {
-        friendList.value = res.data
-      } else {
-        window.$message.error(res.msg)
-      }
-      friendListLoading.value = false
-    })
-  }
-
-  watch(visible, (show) => {
-    if (show) {
-      fetchFriendList()
-    }
-  })
-
-  const toggleFriend = (id: string) => {
-    const next = new Set(selectedIds.value)
-    if (next.has(id)) {
-      next.delete(id)
+const fetchFriendList = () => {
+  if (friendListLoading.value) return
+  friendListLoading.value = true
+  contactsApi.friendList().then((res) => {
+    if (res.code === 0 && res.data) {
+      friendList.value = res.data
     } else {
-      next.add(id)
+      window.$message.error(res.msg)
     }
-    selectedIds.value = next
-  }
+    friendListLoading.value = false
+  })
+}
 
-  const onConfirm = () => {
-    if (creating.value || selectedFriends.value.length === 0) return
-    creating.value = true
-    groupApi
-      .create({
-        groupMemberList: selectedFriends.value.map((contact) => contact.peerId)
-      })
-      .then((res) => {
-        if (res.code === 0 && res.data) {
-          const groupId = res.data.id
-          return homeTabStore.openMessageWithPeer(groupId, SceneType.Group).then(() => {
-            visible.value = false
-            void syncGroupAvatarAfterCreate(groupId)
-          })
-        }
-        window.$message.error(res.msg)
-      })
-      .finally(() => {
-        creating.value = false
-      })
+watch(visible, (show) => {
+  if (show) {
+    fetchFriendList()
   }
+})
 
-  const resetForm = () => {
-    searchKeyword.value = ''
-    selectedIds.value = new Set()
-    creating.value = false
+const toggleFriend = (id: string) => {
+  const next = new Set(selectedIds.value)
+  if (next.has(id)) {
+    next.delete(id)
+  } else {
+    next.add(id)
   }
+  selectedIds.value = next
+}
 
-  const onCancel = () => {
-    visible.value = false
-  }
+const onConfirm = () => {
+  if (creating.value || selectedFriends.value.length === 0) return
+  creating.value = true
+  groupApi
+    .create({
+      groupMemberList: selectedFriends.value.map((contact) => contact.peerId)
+    })
+    .then((res) => {
+      if (res.code === 0 && res.data) {
+        const groupId = res.data.id
+        return homeTabStore.openMessageWithPeer(groupId, SceneType.Group).then(() => {
+          visible.value = false
+          void syncGroupAvatarAfterCreate(groupId)
+        })
+      }
+      window.$message.error(res.msg)
+    })
+    .finally(() => {
+      creating.value = false
+    })
+}
 
-  const onAfterLeave = () => {
-    resetForm()
-  }
+const resetForm = () => {
+  searchKeyword.value = ''
+  selectedIds.value = new Set()
+  creating.value = false
+}
+
+const onCancel = () => {
+  visible.value = false
+}
+
+const onAfterLeave = () => {
+  resetForm()
+}
 </script>
 
 <style scoped lang="scss">

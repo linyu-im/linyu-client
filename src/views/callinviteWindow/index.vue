@@ -48,203 +48,203 @@
 </template>
 
 <script setup lang="ts">
-  import type { UnlistenFn } from '@tauri-apps/api/event'
-  import { listen } from '@tauri-apps/api/event'
-  import { PhysicalPosition, currentMonitor, primaryMonitor } from '@tauri-apps/api/window'
-  import { WebviewWindow } from '@tauri-apps/api/webviewWindow'
-  import { useRoute } from 'vue-router'
-  import { useI18n } from 'vue-i18n'
-  import Avatar from '@/components/Avatar.vue'
-  import SvgIconButton from '@/components/SvgIconButton.vue'
-  import { avCallApi } from '@/api'
-  import type { AvCallType, CallInviteWindowPayload } from '@/types/api/avCall'
-  import type { FromType } from '@/types/common'
-  import { resolveChatSessionIdByPeer, sendCallRecordMsg } from '@/utils/message/callRecord'
-  import { CALL_INVITE_HANGUP_EVENT, CALL_INVITE_UPDATE_EVENT } from '@/constants/event'
-  import { closeCurrentWindow, createCallWindow, isCallWindowOpen, ShowCurrentWindow } from '@/utils/desktop/window'
-  import { useAppSettingsStore } from '@/stores/app/appSettings'
-  import { startLoopSound, stopLoopSound } from '@/utils/common/sound'
+import type { UnlistenFn } from '@tauri-apps/api/event'
+import { listen } from '@tauri-apps/api/event'
+import { PhysicalPosition, currentMonitor, primaryMonitor } from '@tauri-apps/api/window'
+import { WebviewWindow } from '@tauri-apps/api/webviewWindow'
+import { useRoute } from 'vue-router'
+import { useI18n } from 'vue-i18n'
+import Avatar from '@/components/Avatar.vue'
+import SvgIconButton from '@/components/SvgIconButton.vue'
+import { avCallApi } from '@/api'
+import type { AvCallType, CallInviteWindowPayload } from '@/types/api/avCall'
+import type { FromType } from '@/types/common'
+import { resolveChatSessionIdByPeer, sendCallRecordMsg } from '@/utils/message/callRecord'
+import { CALL_INVITE_HANGUP_EVENT, CALL_INVITE_UPDATE_EVENT } from '@/constants/event'
+import { closeCurrentWindow, createCallWindow, isCallWindowOpen, ShowCurrentWindow } from '@/utils/desktop/window'
+import { useAppSettingsStore } from '@/stores/app/appSettings'
+import { startLoopSound, stopLoopSound } from '@/utils/common/sound'
 
-  type InviteScene = 'user' | 'group'
+type InviteScene = 'user' | 'group'
 
-  const { t } = useI18n()
-  const route = useRoute()
-  const appSettings = useAppSettingsStore()
+const { t } = useI18n()
+const route = useRoute()
+const appSettings = useAppSettingsStore()
 
-  const sessionId = ref('')
-  const fromId = ref('')
-  const displayName = ref('')
-  const sceneType = ref<InviteScene>('user')
-  const callType = ref<AvCallType>('video')
-  const toUserIds = ref<string[]>([])
+const sessionId = ref('')
+const fromId = ref('')
+const displayName = ref('')
+const sceneType = ref<InviteScene>('user')
+const callType = ref<AvCallType>('video')
+const toUserIds = ref<string[]>([])
 
-  let unlistenUpdate: UnlistenFn | undefined
-  let unlistenHangup: UnlistenFn | undefined
-  let acting = false
+let unlistenUpdate: UnlistenFn | undefined
+let unlistenHangup: UnlistenFn | undefined
+let acting = false
 
-  const avatarType = computed<FromType>(() => (sceneType.value === 'group' ? 'group' : 'user'))
+const avatarType = computed<FromType>(() => (sceneType.value === 'group' ? 'group' : 'user'))
 
-  const headerTitle = computed(() => {
-    if (sceneType.value === 'group') {
-      return callType.value === 'video' ? t('callInvite.groupVideoTitle') : t('callInvite.groupAudioTitle')
-    }
-    return callType.value === 'video' ? t('callInvite.userVideoTitle') : t('callInvite.userAudioTitle')
+const headerTitle = computed(() => {
+  if (sceneType.value === 'group') {
+    return callType.value === 'video' ? t('callInvite.groupVideoTitle') : t('callInvite.groupAudioTitle')
+  }
+  return callType.value === 'video' ? t('callInvite.userVideoTitle') : t('callInvite.userAudioTitle')
+})
+
+const description = computed(() =>
+  callType.value === 'video' ? t('callInvite.userVideoDesc') : t('callInvite.userAudioDesc')
+)
+
+const rejectLabel = computed(() => (sceneType.value === 'group' ? t('callInvite.reject') : t('callInvite.hangup')))
+const acceptLabel = computed(() => (sceneType.value === 'group' ? t('callInvite.join') : t('callInvite.accept')))
+
+const parseToUserIds = (value: unknown): string[] => {
+  if (Array.isArray(value)) {
+    return value.map((id) => String(id).trim()).filter(Boolean)
+  }
+  if (typeof value === 'string' && value.trim()) {
+    return value
+      .split(',')
+      .map((id) => id.trim())
+      .filter(Boolean)
+  }
+  return []
+}
+
+const applyPayload = (payload: Partial<CallInviteWindowPayload>) => {
+  if (payload.sessionId) sessionId.value = payload.sessionId
+  if (payload.fromId) fromId.value = payload.fromId
+  if (payload.displayName) displayName.value = payload.displayName
+  if (payload.sceneType === 'group' || payload.sceneType === 'user') {
+    sceneType.value = payload.sceneType
+  }
+  if (payload.callType === 'audio' || payload.callType === 'video') {
+    callType.value = payload.callType
+  }
+  if (payload.toUserIds) {
+    toUserIds.value = parseToUserIds(payload.toUserIds)
+  }
+}
+
+const applyFromRoute = () => {
+  const query = route.query
+  applyPayload({
+    sessionId: String(query.sessionId || ''),
+    fromId: String(query.fromId || ''),
+    displayName: String(query.displayName || query.fromId || ''),
+    sceneType: query.scene === 'group' ? 'group' : 'user',
+    callType: query.callType === 'audio' ? 'audio' : 'video',
+    toUserIds: parseToUserIds(query.toUserIds)
   })
+}
 
-  const description = computed(() =>
-    callType.value === 'video' ? t('callInvite.userVideoDesc') : t('callInvite.userAudioDesc')
-  )
+const placeBottomRight = async () => {
+  const webview = WebviewWindow.getCurrent()
+  const monitor = (await currentMonitor()) ?? (await primaryMonitor())
+  if (!monitor) return
+  const [outerSize, scaleFactor] = await Promise.all([webview.outerSize(), webview.scaleFactor()])
+  const margin = Math.round(16 * scaleFactor)
+  const x = monitor.workArea.position.x + monitor.workArea.size.width - outerSize.width - margin
+  const y = monitor.workArea.position.y + monitor.workArea.size.height - outerSize.height - margin
+  await webview.setPosition(new PhysicalPosition(Math.max(0, Math.round(x)), Math.max(0, Math.round(y))))
+}
 
-  const rejectLabel = computed(() => (sceneType.value === 'group' ? t('callInvite.reject') : t('callInvite.hangup')))
-  const acceptLabel = computed(() => (sceneType.value === 'group' ? t('callInvite.join') : t('callInvite.accept')))
-
-  const parseToUserIds = (value: unknown): string[] => {
-    if (Array.isArray(value)) {
-      return value.map((id) => String(id).trim()).filter(Boolean)
-    }
-    if (typeof value === 'string' && value.trim()) {
-      return value
-        .split(',')
-        .map((id) => id.trim())
-        .filter(Boolean)
-    }
-    return []
-  }
-
-  const applyPayload = (payload: Partial<CallInviteWindowPayload>) => {
-    if (payload.sessionId) sessionId.value = payload.sessionId
-    if (payload.fromId) fromId.value = payload.fromId
-    if (payload.displayName) displayName.value = payload.displayName
-    if (payload.sceneType === 'group' || payload.sceneType === 'user') {
-      sceneType.value = payload.sceneType
-    }
-    if (payload.callType === 'audio' || payload.callType === 'video') {
-      callType.value = payload.callType
-    }
-    if (payload.toUserIds) {
-      toUserIds.value = parseToUserIds(payload.toUserIds)
-    }
-  }
-
-  const applyFromRoute = () => {
-    const query = route.query
-    applyPayload({
-      sessionId: String(query.sessionId || ''),
-      fromId: String(query.fromId || ''),
-      displayName: String(query.displayName || query.fromId || ''),
-      sceneType: query.scene === 'group' ? 'group' : 'user',
-      callType: query.callType === 'audio' ? 'audio' : 'video',
-      toUserIds: parseToUserIds(query.toUserIds)
-    })
-  }
-
-  const placeBottomRight = async () => {
-    const webview = WebviewWindow.getCurrent()
-    const monitor = (await currentMonitor()) ?? (await primaryMonitor())
-    if (!monitor) return
-    const [outerSize, scaleFactor] = await Promise.all([webview.outerSize(), webview.scaleFactor()])
-    const margin = Math.round(16 * scaleFactor)
-    const x = monitor.workArea.position.x + monitor.workArea.size.width - outerSize.width - margin
-    const y = monitor.workArea.position.y + monitor.workArea.size.height - outerSize.height - margin
-    await webview.setPosition(new PhysicalPosition(Math.max(0, Math.round(x)), Math.max(0, Math.round(y))))
-  }
-
-  const notifyHangup = (): Promise<void> => {
-    if (!fromId.value) return Promise.resolve()
-    if (sceneType.value === 'group') {
-      const userIds = toUserIds.value.filter(Boolean)
-      if (!userIds.length) return Promise.resolve()
-      return avCallApi
-        .hangupGroup({ groupId: fromId.value, userIds })
-        .then(() => undefined)
-        .catch(() => undefined)
-    }
+const notifyHangup = (): Promise<void> => {
+  if (!fromId.value) return Promise.resolve()
+  if (sceneType.value === 'group') {
+    const userIds = toUserIds.value.filter(Boolean)
+    if (!userIds.length) return Promise.resolve()
     return avCallApi
-      .hangupUser({ userId: fromId.value })
+      .hangupGroup({ groupId: fromId.value, userIds })
       .then(() => undefined)
       .catch(() => undefined)
   }
+  return avCallApi
+    .hangupUser({ userId: fromId.value })
+    .then(() => undefined)
+    .catch(() => undefined)
+}
 
-  const sendRejectedRecordIfUser = () => {
-    // 群聊拒绝只走 hangupGroup，不发 rejected 通话记录
-    if (sceneType.value !== 'user') return Promise.resolve()
-    const chatSessionId = resolveChatSessionIdByPeer(fromId.value, sceneType.value)
-    return sendCallRecordMsg({
-      chatSessionId,
-      callType: callType.value,
-      callStatus: 'rejected',
-      duration: 0
+const sendRejectedRecordIfUser = () => {
+  // 群聊拒绝只走 hangupGroup，不发 rejected 通话记录
+  if (sceneType.value !== 'user') return Promise.resolve()
+  const chatSessionId = resolveChatSessionIdByPeer(fromId.value, sceneType.value)
+  return sendCallRecordMsg({
+    chatSessionId,
+    callType: callType.value,
+    callStatus: 'rejected',
+    duration: 0
+  })
+}
+
+const onClose = () => {
+  if (acting) return
+  acting = true
+  sendRejectedRecordIfUser()
+    .then(() => notifyHangup())
+    .finally(() => {
+      closeCurrentWindow()
     })
-  }
+}
 
-  const onClose = () => {
-    if (acting) return
-    acting = true
-    sendRejectedRecordIfUser()
-      .then(() => notifyHangup())
-      .finally(() => {
-        closeCurrentWindow()
-      })
-  }
+const onReject = () => {
+  onClose()
+}
 
-  const onReject = () => {
-    onClose()
-  }
-
-  const onAccept = () => {
-    if (acting || !sessionId.value) return
-    acting = true
-    isCallWindowOpen()
-      .then((busy) => {
-        if (busy) {
-          acting = false
-          window.$message?.warning(t('callInvite.inCallBusy'))
-          return
-        }
-        const chatSessionId = resolveChatSessionIdByPeer(fromId.value, sceneType.value)
-        return createCallWindow({
-          mode: sceneType.value === 'group' ? 'video' : callType.value,
-          callType: callType.value,
-          sessionId: sessionId.value,
-          sceneType: sceneType.value,
-          peerId: fromId.value,
-          displayName: displayName.value || fromId.value,
-          chatSessionId,
-          inviteUserIds: sceneType.value === 'group' ? toUserIds.value : undefined
-        }).then(() => closeCurrentWindow())
-      })
-      .catch(() => {
+const onAccept = () => {
+  if (acting || !sessionId.value) return
+  acting = true
+  isCallWindowOpen()
+    .then((busy) => {
+      if (busy) {
         acting = false
-        window.$message?.error(t('audioVideoCall.connectFailed'))
-      })
-  }
-
-  onMounted(async () => {
-    applyFromRoute()
-    if (appSettings.notifications.callSound) {
-      startLoopSound('call')
-    }
-    unlistenUpdate = await listen<CallInviteWindowPayload>(CALL_INVITE_UPDATE_EVENT, (event) => {
-      applyPayload(event.payload)
-    })
-    unlistenHangup = await listen<{ sessionId?: string }>(CALL_INVITE_HANGUP_EVENT, (event) => {
-      const targetSessionId = event.payload?.sessionId
-      if (!targetSessionId || targetSessionId === sessionId.value) {
-        closeCurrentWindow()
+        window.$message?.warning(t('callInvite.inCallBusy'))
+        return
       }
+      const chatSessionId = resolveChatSessionIdByPeer(fromId.value, sceneType.value)
+      return createCallWindow({
+        mode: sceneType.value === 'group' ? 'video' : callType.value,
+        callType: callType.value,
+        sessionId: sessionId.value,
+        sceneType: sceneType.value,
+        peerId: fromId.value,
+        displayName: displayName.value || fromId.value,
+        chatSessionId,
+        inviteUserIds: sceneType.value === 'group' ? toUserIds.value : undefined
+      }).then(() => closeCurrentWindow())
     })
-    placeBottomRight()
-      .catch(() => undefined)
-      .finally(() => {
-        ShowCurrentWindow()
-      })
-  })
+    .catch(() => {
+      acting = false
+      window.$message?.error(t('audioVideoCall.connectFailed'))
+    })
+}
 
-  onBeforeUnmount(() => {
-    stopLoopSound('call')
-    unlistenUpdate?.()
-    unlistenHangup?.()
+onMounted(async () => {
+  applyFromRoute()
+  if (appSettings.notifications.callSound) {
+    startLoopSound('call')
+  }
+  unlistenUpdate = await listen<CallInviteWindowPayload>(CALL_INVITE_UPDATE_EVENT, (event) => {
+    applyPayload(event.payload)
   })
+  unlistenHangup = await listen<{ sessionId?: string }>(CALL_INVITE_HANGUP_EVENT, (event) => {
+    const targetSessionId = event.payload?.sessionId
+    if (!targetSessionId || targetSessionId === sessionId.value) {
+      closeCurrentWindow()
+    }
+  })
+  placeBottomRight()
+    .catch(() => undefined)
+    .finally(() => {
+      ShowCurrentWindow()
+    })
+})
+
+onBeforeUnmount(() => {
+  stopLoopSound('call')
+  unlistenUpdate?.()
+  unlistenHangup?.()
+})
 </script>
 
 <style scoped lang="scss">

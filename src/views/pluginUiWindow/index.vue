@@ -51,222 +51,222 @@
 </template>
 
 <script setup lang="ts">
-  import { listen, type UnlistenFn } from '@tauri-apps/api/event'
-  import { useI18n } from 'vue-i18n'
-  import { useRoute } from 'vue-router'
-  import { PLUGIN_LIFECYCLE_EVENT } from '@/constants/event'
-  import { executePluginCommand } from '@/plugins/runtime/client'
-  import {
-    executePluginContextApi,
-    getPluginAppearance,
-    PLUGIN_APPEARANCE_EVENT,
-    subscribePluginAppearance,
-    type PluginAppearance
-  } from '@/plugins/runtime/context'
-  import {
-    buildPluginUiDocument,
-    type PluginUiEvent,
-    type PluginUiRequest,
-    type PluginUiResponse
-  } from '@/plugins/ui/bridge'
-  import * as pluginApiService from '@/services/pluginApiService'
-  import * as pluginService from '@/services/pluginService'
-  import { usePluginStore } from '@/stores/app/plugin'
-  import { useUserStore } from '@/stores/user/user'
-  import {
-    closeCurrentWindow,
-    createPluginUiWindow,
-    getPluginWindow,
-    minimizeCurrentWindow,
-    restoreOrMaximizeCurrentWindow,
-    trackCurrentPluginWindowBounds,
-    ShowCurrentWindow
-  } from '@/utils/desktop/window'
+import { listen, type UnlistenFn } from '@tauri-apps/api/event'
+import { useI18n } from 'vue-i18n'
+import { useRoute } from 'vue-router'
+import { PLUGIN_LIFECYCLE_EVENT } from '@/constants/event'
+import { executePluginCommand } from '@/plugins/runtime/client'
+import {
+  executePluginContextApi,
+  getPluginAppearance,
+  PLUGIN_APPEARANCE_EVENT,
+  subscribePluginAppearance,
+  type PluginAppearance
+} from '@/plugins/runtime/context'
+import {
+  buildPluginUiDocument,
+  type PluginUiEvent,
+  type PluginUiRequest,
+  type PluginUiResponse
+} from '@/plugins/ui/bridge'
+import * as pluginApiService from '@/services/pluginApiService'
+import * as pluginService from '@/services/pluginService'
+import { usePluginStore } from '@/stores/app/plugin'
+import { useUserStore } from '@/stores/user/user'
+import {
+  closeCurrentWindow,
+  createPluginUiWindow,
+  getPluginWindow,
+  minimizeCurrentWindow,
+  restoreOrMaximizeCurrentWindow,
+  trackCurrentPluginWindowBounds,
+  ShowCurrentWindow
+} from '@/utils/desktop/window'
 
-  type PluginUiStatus = 'loading' | 'ready' | 'not-found' | 'no-ui' | 'error'
+type PluginUiStatus = 'loading' | 'ready' | 'not-found' | 'no-ui' | 'error'
 
-  const { t } = useI18n()
-  const route = useRoute()
-  const pluginStore = usePluginStore()
-  const userStore = useUserStore()
-  const isMaximized = ref(false)
-  const frameRef = ref<HTMLIFrameElement | null>(null)
-  const pluginDocument = ref('')
-  const status = ref<PluginUiStatus>('loading')
-  let unlistenLifecycle: UnlistenFn | undefined
-  let stopAppearanceSubscription: (() => void) | undefined
-  let stopBoundsTracking: (() => void) | undefined
-  const pluginId = computed(() => (typeof route.query.pluginId === 'string' ? route.query.pluginId : ''))
-  const windowId = computed(() => (typeof route.query.windowId === 'string' ? route.query.windowId : 'main'))
-  const plugin = computed(() => pluginStore.installedPlugins.find((item) => item.id === pluginId.value) || null)
-  const declaredWindow = computed(() => (plugin.value ? getPluginWindow(plugin.value, windowId.value) : null))
-  const stateTitle = computed(() => {
-    if (status.value === 'loading')
-      return t('pluginUi.loadingTitle', { name: plugin.value?.name || t('pluginUi.unknownPlugin') })
-    if (status.value === 'not-found') return t('pluginUi.notFoundTitle')
-    if (status.value === 'no-ui') return t('pluginUi.noUiTitle')
-    return t('pluginUi.errorTitle')
-  })
-  const stateDescription = computed(() => {
-    if (status.value === 'loading') return t('pluginUi.loadingDescription')
-    if (status.value === 'not-found') return t('pluginUi.notFoundDescription')
-    if (status.value === 'no-ui') return t('pluginUi.noUiDescription')
-    return t('pluginUi.errorDescription', { name: plugin.value?.name || t('pluginUi.unknownPlugin') })
-  })
+const { t } = useI18n()
+const route = useRoute()
+const pluginStore = usePluginStore()
+const userStore = useUserStore()
+const isMaximized = ref(false)
+const frameRef = ref<HTMLIFrameElement | null>(null)
+const pluginDocument = ref('')
+const status = ref<PluginUiStatus>('loading')
+let unlistenLifecycle: UnlistenFn | undefined
+let stopAppearanceSubscription: (() => void) | undefined
+let stopBoundsTracking: (() => void) | undefined
+const pluginId = computed(() => (typeof route.query.pluginId === 'string' ? route.query.pluginId : ''))
+const windowId = computed(() => (typeof route.query.windowId === 'string' ? route.query.windowId : 'main'))
+const plugin = computed(() => pluginStore.installedPlugins.find((item) => item.id === pluginId.value) || null)
+const declaredWindow = computed(() => (plugin.value ? getPluginWindow(plugin.value, windowId.value) : null))
+const stateTitle = computed(() => {
+  if (status.value === 'loading')
+    return t('pluginUi.loadingTitle', { name: plugin.value?.name || t('pluginUi.unknownPlugin') })
+  if (status.value === 'not-found') return t('pluginUi.notFoundTitle')
+  if (status.value === 'no-ui') return t('pluginUi.noUiTitle')
+  return t('pluginUi.errorTitle')
+})
+const stateDescription = computed(() => {
+  if (status.value === 'loading') return t('pluginUi.loadingDescription')
+  if (status.value === 'not-found') return t('pluginUi.notFoundDescription')
+  if (status.value === 'no-ui') return t('pluginUi.noUiDescription')
+  return t('pluginUi.errorDescription', { name: plugin.value?.name || t('pluginUi.unknownPlugin') })
+})
 
-  const loadPluginUi = () => {
-    status.value = 'loading'
-    pluginStore
-      .refresh()
-      .then(() => {
-        if (!plugin.value) {
-          status.value = 'not-found'
-          return null
-        }
-        if (!declaredWindow.value) {
-          status.value = 'no-ui'
-          return null
-        }
-        return pluginService.readEntry(plugin.value.id, 'ui', windowId.value)
-      })
-      .then((entry) => {
-        if (!entry) return
-        pluginDocument.value = buildPluginUiDocument(entry.content)
-        status.value = 'ready'
-      })
-      .catch((error) => {
-        console.error('[plugin-ui] failed to load', error)
-        status.value = 'error'
-      })
-  }
-
-  const sendFrameResponse = (response: PluginUiResponse) => {
-    try {
-      const safeResponse =
-        response.result === undefined ? response : { ...response, result: JSON.parse(JSON.stringify(response.result)) }
-      frameRef.value?.contentWindow?.postMessage(safeResponse, '*')
-    } catch {
-      frameRef.value?.contentWindow?.postMessage(
-        {
-          channel: 'linyu-client-ui',
-          type: 'result',
-          requestId: response.requestId,
-          error: 'PLUGIN_API_RESULT_INVALID'
-        } satisfies PluginUiResponse,
-        '*'
-      )
-    }
-  }
-
-  const sendFrameEvent = (event: PluginUiEvent) => {
-    frameRef.value?.contentWindow?.postMessage(event, '*')
-  }
-
-  const notifyAppearance = (appearance: PluginAppearance = getPluginAppearance()) => {
-    sendFrameEvent({
-      channel: 'linyu-client-ui',
-      type: 'event',
-      event: PLUGIN_APPEARANCE_EVENT,
-      payload: appearance
-    })
-  }
-
-  const onFrameLoaded = () => notifyAppearance()
-
-  const onFrameMessage = (event: MessageEvent<PluginUiRequest>) => {
-    if (event.source !== frameRef.value?.contentWindow) return
-    const request = event.data
-    if (!request || request.channel !== 'linyu-plugin-ui' || request.type !== 'invoke') return
-    let payloadSize = 0
-    try {
-      payloadSize = JSON.stringify(request.params ?? null).length
-    } catch {
-      sendFrameResponse({
-        channel: 'linyu-client-ui',
-        type: 'result',
-        requestId: request.requestId,
-        error: 'PLUGIN_API_PAYLOAD_INVALID'
-      })
-      return
-    }
-    if (payloadSize > 1024 * 1024) {
-      sendFrameResponse({
-        channel: 'linyu-client-ui',
-        type: 'result',
-        requestId: request.requestId,
-        error: 'PLUGIN_API_PAYLOAD_TOO_LARGE'
-      })
-      return
-    }
-
-    const contextExecution =
-      request.method === 'commands.execute'
-        ? executePluginCommand(
-            pluginId.value,
-            String((request.params as { command?: unknown })?.command || ''),
-            (request.params as { args?: unknown })?.args
-          )
-        : request.method === 'windows.open'
-          ? pluginApiService
-              .invokePluginApi(pluginId.value, userStore.authInfo.userId, 'permissions.check', {
-                name: 'window.open'
-              })
-              .then(() => {
-                if (!plugin.value) throw new Error('PLUGIN_NOT_INSTALLED')
-                const targetId = String((request.params as { windowId?: unknown })?.windowId || '')
-                if (!targetId) throw new Error('PLUGIN_API_PARAM_MISSING:windowId')
-                return createPluginUiWindow(plugin.value, targetId).then(() => null)
-              })
-          : executePluginContextApi(pluginId.value, request.method)
-    const execution =
-      contextExecution ??
-      pluginApiService.invokePluginApi(pluginId.value, userStore.authInfo.userId, request.method, request.params)
-
-    execution
-      .then((result) => {
-        sendFrameResponse({
-          channel: 'linyu-client-ui',
-          type: 'result',
-          requestId: request.requestId,
-          result
-        })
-      })
-      .catch((error) => {
-        sendFrameResponse({
-          channel: 'linyu-client-ui',
-          type: 'result',
-          requestId: request.requestId,
-          error: String(error)
-        })
-      })
-  }
-
-  onMounted(() => {
-    window.addEventListener('message', onFrameMessage)
-    stopAppearanceSubscription = subscribePluginAppearance(notifyAppearance)
-    void listen<{ action: string; pluginId: string }>(PLUGIN_LIFECYCLE_EVENT, (event) => {
-      if (event.payload.pluginId !== pluginId.value) return
-      if (event.payload.action === 'disable' || event.payload.action === 'uninstall') {
-        void closeCurrentWindow()
+const loadPluginUi = () => {
+  status.value = 'loading'
+  pluginStore
+    .refresh()
+    .then(() => {
+      if (!plugin.value) {
+        status.value = 'not-found'
+        return null
       }
-    }).then((unlisten) => {
-      unlistenLifecycle = unlisten
+      if (!declaredWindow.value) {
+        status.value = 'no-ui'
+        return null
+      }
+      return pluginService.readEntry(plugin.value.id, 'ui', windowId.value)
     })
-    loadPluginUi()
-    if (declaredWindow.value?.behavior.persistBounds) {
-      trackCurrentPluginWindowBounds(pluginId.value, windowId.value).then((unlisten) => {
-        stopBoundsTracking = unlisten
-      })
-    }
-    nextTick(() => ShowCurrentWindow())
-  })
+    .then((entry) => {
+      if (!entry) return
+      pluginDocument.value = buildPluginUiDocument(entry.content)
+      status.value = 'ready'
+    })
+    .catch((error) => {
+      console.error('[plugin-ui] failed to load', error)
+      status.value = 'error'
+    })
+}
 
-  onUnmounted(() => {
-    unlistenLifecycle?.()
-    stopAppearanceSubscription?.()
-    stopBoundsTracking?.()
-    window.removeEventListener('message', onFrameMessage)
+const sendFrameResponse = (response: PluginUiResponse) => {
+  try {
+    const safeResponse =
+      response.result === undefined ? response : { ...response, result: JSON.parse(JSON.stringify(response.result)) }
+    frameRef.value?.contentWindow?.postMessage(safeResponse, '*')
+  } catch {
+    frameRef.value?.contentWindow?.postMessage(
+      {
+        channel: 'linyu-client-ui',
+        type: 'result',
+        requestId: response.requestId,
+        error: 'PLUGIN_API_RESULT_INVALID'
+      } satisfies PluginUiResponse,
+      '*'
+    )
+  }
+}
+
+const sendFrameEvent = (event: PluginUiEvent) => {
+  frameRef.value?.contentWindow?.postMessage(event, '*')
+}
+
+const notifyAppearance = (appearance: PluginAppearance = getPluginAppearance()) => {
+  sendFrameEvent({
+    channel: 'linyu-client-ui',
+    type: 'event',
+    event: PLUGIN_APPEARANCE_EVENT,
+    payload: appearance
   })
+}
+
+const onFrameLoaded = () => notifyAppearance()
+
+const onFrameMessage = (event: MessageEvent<PluginUiRequest>) => {
+  if (event.source !== frameRef.value?.contentWindow) return
+  const request = event.data
+  if (!request || request.channel !== 'linyu-plugin-ui' || request.type !== 'invoke') return
+  let payloadSize = 0
+  try {
+    payloadSize = JSON.stringify(request.params ?? null).length
+  } catch {
+    sendFrameResponse({
+      channel: 'linyu-client-ui',
+      type: 'result',
+      requestId: request.requestId,
+      error: 'PLUGIN_API_PAYLOAD_INVALID'
+    })
+    return
+  }
+  if (payloadSize > 1024 * 1024) {
+    sendFrameResponse({
+      channel: 'linyu-client-ui',
+      type: 'result',
+      requestId: request.requestId,
+      error: 'PLUGIN_API_PAYLOAD_TOO_LARGE'
+    })
+    return
+  }
+
+  const contextExecution =
+    request.method === 'commands.execute'
+      ? executePluginCommand(
+          pluginId.value,
+          String((request.params as { command?: unknown })?.command || ''),
+          (request.params as { args?: unknown })?.args
+        )
+      : request.method === 'windows.open'
+        ? pluginApiService
+            .invokePluginApi(pluginId.value, userStore.authInfo.userId, 'permissions.check', {
+              name: 'window.open'
+            })
+            .then(() => {
+              if (!plugin.value) throw new Error('PLUGIN_NOT_INSTALLED')
+              const targetId = String((request.params as { windowId?: unknown })?.windowId || '')
+              if (!targetId) throw new Error('PLUGIN_API_PARAM_MISSING:windowId')
+              return createPluginUiWindow(plugin.value, targetId).then(() => null)
+            })
+        : executePluginContextApi(pluginId.value, request.method)
+  const execution =
+    contextExecution ??
+    pluginApiService.invokePluginApi(pluginId.value, userStore.authInfo.userId, request.method, request.params)
+
+  execution
+    .then((result) => {
+      sendFrameResponse({
+        channel: 'linyu-client-ui',
+        type: 'result',
+        requestId: request.requestId,
+        result
+      })
+    })
+    .catch((error) => {
+      sendFrameResponse({
+        channel: 'linyu-client-ui',
+        type: 'result',
+        requestId: request.requestId,
+        error: String(error)
+      })
+    })
+}
+
+onMounted(() => {
+  window.addEventListener('message', onFrameMessage)
+  stopAppearanceSubscription = subscribePluginAppearance(notifyAppearance)
+  void listen<{ action: string; pluginId: string }>(PLUGIN_LIFECYCLE_EVENT, (event) => {
+    if (event.payload.pluginId !== pluginId.value) return
+    if (event.payload.action === 'disable' || event.payload.action === 'uninstall') {
+      void closeCurrentWindow()
+    }
+  }).then((unlisten) => {
+    unlistenLifecycle = unlisten
+  })
+  loadPluginUi()
+  if (declaredWindow.value?.behavior.persistBounds) {
+    trackCurrentPluginWindowBounds(pluginId.value, windowId.value).then((unlisten) => {
+      stopBoundsTracking = unlisten
+    })
+  }
+  nextTick(() => ShowCurrentWindow())
+})
+
+onUnmounted(() => {
+  unlistenLifecycle?.()
+  stopAppearanceSubscription?.()
+  stopBoundsTracking?.()
+  window.removeEventListener('message', onFrameMessage)
+})
 </script>
 
 <style scoped lang="scss">

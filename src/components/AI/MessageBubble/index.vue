@@ -61,72 +61,72 @@
 </template>
 
 <script setup lang="ts">
-  import { useI18n } from 'vue-i18n'
-  import { useUserStore } from '@/stores/user/user'
-  import Avatar from '@/components/Avatar.vue'
-  import WorkAttachmentList from '@/components/AI/Work/WorkAttachmentList.vue'
-  import type { WorkAttachmentRecord } from '@/db/workAssistant'
-  import MessageBody from './MessageBody.vue'
+import { useI18n } from 'vue-i18n'
+import { useUserStore } from '@/stores/user/user'
+import Avatar from '@/components/Avatar.vue'
+import WorkAttachmentList from '@/components/AI/Work/WorkAttachmentList.vue'
+import type { WorkAttachmentRecord } from '@/db/workAssistant'
+import MessageBody from './MessageBody.vue'
 
-  export type AiMessageRole = 'user' | 'assistant'
+export type AiMessageRole = 'user' | 'assistant'
 
-  const props = withDefaults(
-    defineProps<{
-      role: AiMessageRole
-      content?: string
-      rich?: boolean
-      streaming?: boolean
-      attachments?: WorkAttachmentRecord[]
-    }>(),
-    {
-      content: '',
-      rich: undefined,
-      streaming: false,
-      attachments: () => []
-    }
-  )
-
-  const emit = defineEmits<{
-    regenerate: []
-    resized: []
-  }>()
-
-  const { t } = useI18n()
-  const userStore = useUserStore()
-
-  const userId = computed(() => userStore.authInfo.userId)
-  const copied = ref(false)
-  const messageRef = ref<HTMLElement | null>(null)
-
-  const rich = computed(() => {
-    if (props.rich !== undefined) return props.rich
-    return props.role === 'assistant'
-  })
-
-  const copyLabel = computed(() => (copied.value ? t('ai.messageBubble.copied') : t('ai.messageBubble.copy')))
-
-  const onCopy = async () => {
-    const text = props.content?.trim()
-    if (!text) return
-    try {
-      await navigator.clipboard.writeText(text)
-      copied.value = true
-      window.$message?.success(t('ai.messageBubble.copied'))
-      setTimeout(() => {
-        copied.value = false
-      }, 2000)
-    } catch {
-      window.$message?.error(t('ai.messageBubble.copyFailed'))
-    }
+const props = withDefaults(
+  defineProps<{
+    role: AiMessageRole
+    content?: string
+    rich?: boolean
+    streaming?: boolean
+    attachments?: WorkAttachmentRecord[]
+  }>(),
+  {
+    content: '',
+    rich: undefined,
+    streaming: false,
+    attachments: () => []
   }
+)
 
-  let resizeObserver: ResizeObserver | undefined
-  onMounted(() => {
-    if (!messageRef.value) return
-    resizeObserver = new ResizeObserver(() => emit('resized'))
-    resizeObserver.observe(messageRef.value)
-  })
-  onBeforeUnmount(() => resizeObserver?.disconnect())
+const emit = defineEmits<{
+  regenerate: []
+  resized: []
+}>()
+
+const { t } = useI18n()
+const userStore = useUserStore()
+
+const userId = computed(() => userStore.authInfo.userId)
+const copied = ref(false)
+const messageRef = ref<HTMLElement | null>(null)
+
+const rich = computed(() => {
+  if (props.rich !== undefined) return props.rich
+  return props.role === 'assistant'
+})
+
+const copyLabel = computed(() => (copied.value ? t('ai.messageBubble.copied') : t('ai.messageBubble.copy')))
+
+const onCopy = async () => {
+  const text = props.content?.trim()
+  if (!text) return
+  try {
+    await navigator.clipboard.writeText(text)
+    copied.value = true
+    window.$message?.success(t('ai.messageBubble.copied'))
+    setTimeout(() => {
+      copied.value = false
+    }, 2000)
+  } catch {
+    window.$message?.error(t('ai.messageBubble.copyFailed'))
+  }
+}
+
+let resizeObserver: ResizeObserver | undefined
+onMounted(() => {
+  if (!messageRef.value) return
+  resizeObserver = new ResizeObserver(() => emit('resized'))
+  resizeObserver.observe(messageRef.value)
+})
+onBeforeUnmount(() => resizeObserver?.disconnect())
 </script>
 
 <style scoped lang="scss">

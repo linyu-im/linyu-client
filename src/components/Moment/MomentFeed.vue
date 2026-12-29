@@ -28,157 +28,157 @@
 </template>
 
 <script setup lang="ts">
-  import { momentApi } from '@/api'
-  import MomentCover from '@/components/Moment/MomentCover.vue'
-  import MomentPostCard from '@/components/Moment/MomentPostCard.vue'
-  import { useUserStore } from '@/stores/user/user'
-  import type { MomentLike, MomentPageParam, MomentRecord } from '@/types/api/moment'
-  import { useI18n } from 'vue-i18n'
+import { momentApi } from '@/api'
+import MomentCover from '@/components/Moment/MomentCover.vue'
+import MomentPostCard from '@/components/Moment/MomentPostCard.vue'
+import { useUserStore } from '@/stores/user/user'
+import type { MomentLike, MomentPageParam, MomentRecord } from '@/types/api/moment'
+import { useI18n } from 'vue-i18n'
 
-  const PAGE_SIZE = 20
+const PAGE_SIZE = 20
 
-  const props = withDefaults(
-    defineProps<{
-      coverUserId: string
-      /** 传入则只查该用户动态；不传则查全部 */
-      viewUserId?: string
-      enabled?: boolean
-    }>(),
-    {
-      enabled: true
-    }
-  )
+const props = withDefaults(
+  defineProps<{
+    coverUserId: string
+    /** 传入则只查该用户动态；不传则查全部 */
+    viewUserId?: string
+    enabled?: boolean
+  }>(),
+  {
+    enabled: true
+  }
+)
 
-  const emit = defineEmits<{
-    settings: []
-  }>()
+const emit = defineEmits<{
+  settings: []
+}>()
 
-  const { t } = useI18n()
-  const userStore = useUserStore()
+const { t } = useI18n()
+const userStore = useUserStore()
 
-  const loading = ref(false)
-  const records = ref<MomentRecord[]>([])
+const loading = ref(false)
+const records = ref<MomentRecord[]>([])
 
-  const currentUserId = computed(() => userStore.userInfo.id)
+const currentUserId = computed(() => userStore.userInfo.id)
 
-  const buildPageParam = (): MomentPageParam => {
-    const param: MomentPageParam = { page: 1, PageSize: PAGE_SIZE }
-    if (props.viewUserId) {
-      param.viewUserId = props.viewUserId
-    }
-    return param
+const buildPageParam = (): MomentPageParam => {
+  const param: MomentPageParam = { page: 1, PageSize: PAGE_SIZE }
+  if (props.viewUserId) {
+    param.viewUserId = props.viewUserId
+  }
+  return param
+}
+
+const fetchMoments = () => {
+  if (!props.enabled) {
+    records.value = []
+    return Promise.resolve()
   }
 
-  const fetchMoments = () => {
-    if (!props.enabled) {
-      records.value = []
-      return Promise.resolve()
-    }
-
-    loading.value = true
-    return momentApi
-      .page(buildPageParam())
-      .then((res) => {
-        if (res.code === 0 && res.data) {
-          records.value = res.data.records
-          return
-        }
-        window.$message.error(res.msg)
-      })
-      .finally(() => {
-        loading.value = false
-      })
-  }
-
-  const findRecord = (momentId: string) => records.value.find((r) => r.moment.id === momentId)
-
-  const onToggleLike = (momentId: string) => {
-    const record = findRecord(momentId)
-    if (!record) return
-
-    const likes = record.likes ?? []
-    const idx = likes.findIndex((l) => l.userId === currentUserId.value)
-    const isLiked = idx >= 0
-
-    const request = isLiked ? momentApi.likeCancel({ momentId }) : momentApi.likeAdd({ momentId })
-
-    request.then((res) => {
-      if (res.code !== 0) {
-        window.$message.error(res.msg)
+  loading.value = true
+  return momentApi
+    .page(buildPageParam())
+    .then((res) => {
+      if (res.code === 0 && res.data) {
+        records.value = res.data.records
         return
       }
-
-      if (isLiked) {
-        record.likes = likes.filter((l) => l.userId !== currentUserId.value)
-        return
-      }
-
-      const like = res.data as MomentLike
-      record.likes = [like, ...likes]
+      window.$message.error(res.msg)
     })
-  }
+    .finally(() => {
+      loading.value = false
+    })
+}
 
-  const onViewAllComments = (momentId: string) => {
-    window.$message.info(t('moment.post.viewAllCommentsTodo', { id: momentId }))
-  }
+const findRecord = (momentId: string) => records.value.find((r) => r.moment.id === momentId)
 
-  const onAddComment = (momentId: string, content: string, parentId?: string) => {
-    const record = findRecord(momentId)
-    if (!record) return
+const onToggleLike = (momentId: string) => {
+  const record = findRecord(momentId)
+  if (!record) return
 
-    momentApi
-      .commentAdd({
-        momentId,
-        content,
-        ...(parentId ? { parentId } : {})
-      })
-      .then((res) => {
-        if (res.code !== 0) {
-          window.$message.error(res.msg)
-          return
-        }
-        if (!res.data) return
-        const comments = record.comments ?? []
-        record.comments = [...comments, res.data]
-      })
-  }
+  const likes = record.likes ?? []
+  const idx = likes.findIndex((l) => l.userId === currentUserId.value)
+  const isLiked = idx >= 0
 
-  const onDeleteComment = (momentId: string, commentId: string) => {
-    const record = findRecord(momentId)
-    if (!record) return
+  const request = isLiked ? momentApi.likeCancel({ momentId }) : momentApi.likeAdd({ momentId })
 
-    momentApi.commentDel({ commentId }).then((res) => {
+  request.then((res) => {
+    if (res.code !== 0) {
+      window.$message.error(res.msg)
+      return
+    }
+
+    if (isLiked) {
+      record.likes = likes.filter((l) => l.userId !== currentUserId.value)
+      return
+    }
+
+    const like = res.data as MomentLike
+    record.likes = [like, ...likes]
+  })
+}
+
+const onViewAllComments = (momentId: string) => {
+  window.$message.info(t('moment.post.viewAllCommentsTodo', { id: momentId }))
+}
+
+const onAddComment = (momentId: string, content: string, parentId?: string) => {
+  const record = findRecord(momentId)
+  if (!record) return
+
+  momentApi
+    .commentAdd({
+      momentId,
+      content,
+      ...(parentId ? { parentId } : {})
+    })
+    .then((res) => {
       if (res.code !== 0) {
         window.$message.error(res.msg)
         return
       }
+      if (!res.data) return
       const comments = record.comments ?? []
-      record.comments = comments.filter((c) => c.id !== commentId)
+      record.comments = [...comments, res.data]
     })
-  }
+}
 
-  const onDeletePost = (momentId: string) => {
-    momentApi.remove({ momentId }).then((res) => {
-      if (res.code !== 0) {
-        window.$message.error(res.msg)
-        return
-      }
-      records.value = records.value.filter((r) => r.moment.id !== momentId)
-      window.$message.success(t('moment.post.deleted'))
-    })
-  }
+const onDeleteComment = (momentId: string, commentId: string) => {
+  const record = findRecord(momentId)
+  if (!record) return
 
-  const refresh = () => fetchMoments()
+  momentApi.commentDel({ commentId }).then((res) => {
+    if (res.code !== 0) {
+      window.$message.error(res.msg)
+      return
+    }
+    const comments = record.comments ?? []
+    record.comments = comments.filter((c) => c.id !== commentId)
+  })
+}
 
-  defineExpose({ refresh })
+const onDeletePost = (momentId: string) => {
+  momentApi.remove({ momentId }).then((res) => {
+    if (res.code !== 0) {
+      window.$message.error(res.msg)
+      return
+    }
+    records.value = records.value.filter((r) => r.moment.id !== momentId)
+    window.$message.success(t('moment.post.deleted'))
+  })
+}
 
-  watch(
-    () => [props.coverUserId, props.viewUserId, props.enabled] as const,
-    () => {
-      fetchMoments()
-    },
-    { immediate: true }
-  )
+const refresh = () => fetchMoments()
+
+defineExpose({ refresh })
+
+watch(
+  () => [props.coverUserId, props.viewUserId, props.enabled] as const,
+  () => {
+    fetchMoments()
+  },
+  { immediate: true }
+)
 </script>
 
 <style scoped lang="scss">

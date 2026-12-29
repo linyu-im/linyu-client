@@ -40,15 +40,15 @@
 </template>
 
 <script setup lang="ts">
-  import { formatJsonDisplay } from '@/utils/common/jsonDisplay'
-  import type { WorkPermissionRequest } from '@/types/cmd/work'
-  import { useI18n } from 'vue-i18n'
+import { formatJsonDisplay } from '@/utils/common/jsonDisplay'
+import type { WorkPermissionRequest } from '@/types/cmd/work'
+import { useI18n } from 'vue-i18n'
 
-  const props = defineProps<{ show: boolean; request: WorkPermissionRequest | null }>()
-  const emit = defineEmits<{ answer: [optionId?: string] }>()
-  const { t } = useI18n()
-  const detail = computed(() => formatJsonDisplay(props.request?.rawInput))
-  const allowOptions = computed(() => props.request?.options.filter((option) => option.kind.startsWith('allow')) || [])
+const props = defineProps<{ show: boolean; request: WorkPermissionRequest | null }>()
+const emit = defineEmits<{ answer: [optionId?: string] }>()
+const { t } = useI18n()
+const detail = computed(() => formatJsonDisplay(props.request?.rawInput))
+const allowOptions = computed(() => props.request?.options.filter((option) => option.kind.startsWith('allow')) || [])
 </script>
 
 <style scoped lang="scss">

@@ -136,129 +136,129 @@
 </template>
 
 <script setup lang="ts">
-  import type { MomentComment, MomentRecord } from '@/types/api/moment'
-  import { openImgViewer } from '@/utils/desktop/imgViewer'
-  import { openVideoViewer } from '@/utils/desktop/videoViewer'
-  import { formatTime } from '@/utils/common/time'
-  import { imageGridClass, parseMomentContent, sortMomentMedia } from '@/utils/common/moment'
-  import { useI18n } from 'vue-i18n'
+import type { MomentComment, MomentRecord } from '@/types/api/moment'
+import { openImgViewer } from '@/utils/desktop/imgViewer'
+import { openVideoViewer } from '@/utils/desktop/videoViewer'
+import { formatTime } from '@/utils/common/time'
+import { imageGridClass, parseMomentContent, sortMomentMedia } from '@/utils/common/moment'
+import { useI18n } from 'vue-i18n'
 
-  const props = defineProps<{
-    record: MomentRecord
-    currentUserId: string
-  }>()
+const props = defineProps<{
+  record: MomentRecord
+  currentUserId: string
+}>()
 
-  const emit = defineEmits<{
-    toggleLike: [momentId: string]
-    viewAllComments: [momentId: string]
-    addComment: [momentId: string, content: string, parentId?: string]
-    deleteComment: [momentId: string, commentId: string]
-    delete: [momentId: string]
-  }>()
+const emit = defineEmits<{
+  toggleLike: [momentId: string]
+  viewAllComments: [momentId: string]
+  addComment: [momentId: string, content: string, parentId?: string]
+  deleteComment: [momentId: string, commentId: string]
+  delete: [momentId: string]
+}>()
 
-  const { t } = useI18n()
-  const showCommentInput = ref(false)
-  const commentDraft = ref('')
-  const replyParentId = ref('')
+const { t } = useI18n()
+const showCommentInput = ref(false)
+const commentDraft = ref('')
+const replyParentId = ref('')
 
-  const moment = computed(() => props.record.moment)
-  const comments = computed(() => props.record.comments ?? [])
-  const likes = computed(() => props.record.likes ?? [])
-  const media = computed(() => sortMomentMedia(moment.value.mediaType))
-  const likeCount = computed(() => likes.value.length)
-  const commentCount = computed(() => comments.value.length)
-  const liked = computed(() => likes.value.some((l) => l.userId === props.currentUserId))
-  const isMomentMine = computed(() => moment.value.userId === props.currentUserId)
+const moment = computed(() => props.record.moment)
+const comments = computed(() => props.record.comments ?? [])
+const likes = computed(() => props.record.likes ?? [])
+const media = computed(() => sortMomentMedia(moment.value.mediaType))
+const likeCount = computed(() => likes.value.length)
+const commentCount = computed(() => comments.value.length)
+const liked = computed(() => likes.value.some((l) => l.userId === props.currentUserId))
+const isMomentMine = computed(() => moment.value.userId === props.currentUserId)
 
-  const canDeleteComment = (comment: MomentComment) => isMomentMine.value || comment.userId === props.currentUserId
+const canDeleteComment = (comment: MomentComment) => isMomentMine.value || comment.userId === props.currentUserId
 
-  const contentParts = computed(() => parseMomentContent(moment.value.textContent))
+const contentParts = computed(() => parseMomentContent(moment.value.textContent))
 
-  const displayLikes = computed(() => likes.value.slice(0, 5))
-  const likeMoreCount = computed(() => Math.max(0, likeCount.value - displayLikes.value.length))
-  const previewComments = computed(() => comments.value.slice(-5))
+const displayLikes = computed(() => likes.value.slice(0, 5))
+const likeMoreCount = computed(() => Math.max(0, likeCount.value - displayLikes.value.length))
+const previewComments = computed(() => comments.value.slice(-5))
 
-  const onPreviewMedia = (index: number) => {
-    const target = media.value[index]
-    if (!target) return
+const onPreviewMedia = (index: number) => {
+  const target = media.value[index]
+  if (!target) return
 
-    if (target.mediaType === 'video') {
-      const url = target.url || target.thumbUrl
-      if (!url) return
-      openVideoViewer([{ url, name: moment.value.username || 'video' }], 0)
-      return
-    }
-
-    const images = media.value
-      .filter((item) => item.mediaType !== 'video')
-      .map((item) => ({
-        url: item.url || item.thumbUrl,
-        name: moment.value.username || 'image'
-      }))
-      .filter((item) => !!item.url)
-    if (!images.length) return
-
-    const currentUrl = target.url || target.thumbUrl
-    const startIndex = Math.max(
-      0,
-      images.findIndex((item) => item.url === currentUrl)
-    )
-    openImgViewer(images, startIndex)
+  if (target.mediaType === 'video') {
+    const url = target.url || target.thumbUrl
+    if (!url) return
+    openVideoViewer([{ url, name: moment.value.username || 'video' }], 0)
+    return
   }
 
-  const commentPlaceholder = computed(() => {
-    if (!replyParentId.value) return t('moment.post.commentPlaceholder')
-    const parent = comments.value.find((c) => c.id === replyParentId.value)
-    return parent ? t('moment.post.replyPlaceholder', { name: parent.username }) : t('moment.post.commentPlaceholder')
-  })
+  const images = media.value
+    .filter((item) => item.mediaType !== 'video')
+    .map((item) => ({
+      url: item.url || item.thumbUrl,
+      name: moment.value.username || 'image'
+    }))
+    .filter((item) => !!item.url)
+  if (!images.length) return
 
-  const toggleCommentInput = () => {
-    if (showCommentInput.value) {
-      showCommentInput.value = false
-      replyParentId.value = ''
-      return
-    }
+  const currentUrl = target.url || target.thumbUrl
+  const startIndex = Math.max(
+    0,
+    images.findIndex((item) => item.url === currentUrl)
+  )
+  openImgViewer(images, startIndex)
+}
+
+const commentPlaceholder = computed(() => {
+  if (!replyParentId.value) return t('moment.post.commentPlaceholder')
+  const parent = comments.value.find((c) => c.id === replyParentId.value)
+  return parent ? t('moment.post.replyPlaceholder', { name: parent.username }) : t('moment.post.commentPlaceholder')
+})
+
+const toggleCommentInput = () => {
+  if (showCommentInput.value) {
+    showCommentInput.value = false
     replyParentId.value = ''
-    showCommentInput.value = true
+    return
   }
+  replyParentId.value = ''
+  showCommentInput.value = true
+}
 
-  const startReply = (comment: MomentComment) => {
-    replyParentId.value = comment.id
-    showCommentInput.value = true
-  }
+const startReply = (comment: MomentComment) => {
+  replyParentId.value = comment.id
+  showCommentInput.value = true
+}
 
-  const onDeleteComment = (comment: MomentComment) => {
-    if (replyParentId.value === comment.id) {
-      replyParentId.value = ''
-      showCommentInput.value = false
-    }
-    emit('deleteComment', moment.value.id, comment.id)
-  }
-
-  const moreOptions = computed(() => [
-    { label: () => t('moment.post.more.report'), key: 'report' },
-    ...(isMomentMine.value
-      ? [
-          { type: 'divider' as const, key: 'd1' },
-          { label: () => t('moment.post.more.delete'), key: 'delete' }
-        ]
-      : [])
-  ])
-
-  const onMoreSelect = (key: string) => {
-    if (key === 'delete') emit('delete', moment.value.id)
-    else window.$message.info(t('moment.post.more.todo'))
-  }
-
-  const submitComment = () => {
-    const content = commentDraft.value.trim()
-    if (!content) return
-    const parentId = replyParentId.value || undefined
-    emit('addComment', moment.value.id, content, parentId)
-    commentDraft.value = ''
+const onDeleteComment = (comment: MomentComment) => {
+  if (replyParentId.value === comment.id) {
     replyParentId.value = ''
     showCommentInput.value = false
   }
+  emit('deleteComment', moment.value.id, comment.id)
+}
+
+const moreOptions = computed(() => [
+  { label: () => t('moment.post.more.report'), key: 'report' },
+  ...(isMomentMine.value
+    ? [
+        { type: 'divider' as const, key: 'd1' },
+        { label: () => t('moment.post.more.delete'), key: 'delete' }
+      ]
+    : [])
+])
+
+const onMoreSelect = (key: string) => {
+  if (key === 'delete') emit('delete', moment.value.id)
+  else window.$message.info(t('moment.post.more.todo'))
+}
+
+const submitComment = () => {
+  const content = commentDraft.value.trim()
+  if (!content) return
+  const parentId = replyParentId.value || undefined
+  emit('addComment', moment.value.id, content, parentId)
+  commentDraft.value = ''
+  replyParentId.value = ''
+  showCommentInput.value = false
+}
 </script>
 
 <style scoped lang="scss">

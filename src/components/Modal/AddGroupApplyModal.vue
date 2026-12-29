@@ -48,58 +48,58 @@
 </template>
 
 <script setup lang="ts">
-  import { useI18n } from 'vue-i18n'
-  import { applyApi } from '@/api'
-  import { useEscapeOverlay } from '@/composables/useEscapeOverlayStack'
-  import { ApplySourceEnum } from '@/constants/apply'
-  import type { Group } from '@/types/api/group'
+import { useI18n } from 'vue-i18n'
+import { applyApi } from '@/api'
+import { useEscapeOverlay } from '@/composables/useEscapeOverlayStack'
+import { ApplySourceEnum } from '@/constants/apply'
+import type { Group } from '@/types/api/group'
 
-  const visible = defineModel<boolean>('show', { default: false })
+const visible = defineModel<boolean>('show', { default: false })
 
-  const props = defineProps<{
-    group: Group | null
-  }>()
+const props = defineProps<{
+  group: Group | null
+}>()
 
-  const { t } = useI18n()
+const { t } = useI18n()
 
-  const describe = ref('')
-  const submitting = ref(false)
+const describe = ref('')
+const submitting = ref(false)
 
-  useEscapeOverlay(() => {
-    visible.value = false
-  }, visible)
+useEscapeOverlay(() => {
+  visible.value = false
+}, visible)
 
-  const resetForm = () => {
-    describe.value = ''
-    submitting.value = false
-  }
+const resetForm = () => {
+  describe.value = ''
+  submitting.value = false
+}
 
-  const onCancel = () => {
-    visible.value = false
-  }
+const onCancel = () => {
+  visible.value = false
+}
 
-  const onSubmit = () => {
-    if (submitting.value || !props.group) return
+const onSubmit = () => {
+  if (submitting.value || !props.group) return
 
-    submitting.value = true
-    applyApi
-      .addGroup({
-        groupId: props.group.id,
-        describe: describe.value.trim(),
-        applySource: ApplySourceEnum.Search
-      })
-      .then((res) => {
-        if (res.code === 0) {
-          window.$message.success(t('addContacts.group.applyModal.success'))
-          visible.value = false
-          return
-        }
-        window.$message.error(res.msg)
-      })
-      .finally(() => {
-        submitting.value = false
-      })
-  }
+  submitting.value = true
+  applyApi
+    .addGroup({
+      groupId: props.group.id,
+      describe: describe.value.trim(),
+      applySource: ApplySourceEnum.Search
+    })
+    .then((res) => {
+      if (res.code === 0) {
+        window.$message.success(t('addContacts.group.applyModal.success'))
+        visible.value = false
+        return
+      }
+      window.$message.error(res.msg)
+    })
+    .finally(() => {
+      submitting.value = false
+    })
+}
 </script>
 
 <style scoped lang="scss">

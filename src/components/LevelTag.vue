@@ -3,15 +3,15 @@
 </template>
 
 <script setup lang="ts">
-  const props = defineProps<{
-    level: number
-  }>()
+const props = defineProps<{
+  level: number
+}>()
 
-  const tier = computed(() => {
-    if (props.level >= 100) return 'gold'
-    if (props.level >= 50) return 'purple'
-    return 'primary'
-  })
+const tier = computed(() => {
+  if (props.level >= 100) return 'gold'
+  if (props.level >= 50) return 'purple'
+  return 'primary'
+})
 </script>
 
 <style scoped lang="scss">

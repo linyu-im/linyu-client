@@ -50,118 +50,118 @@
 </template>
 
 <script setup lang="ts">
-  import { momentApi } from '@/api'
-  import { useEscapeOverlay } from '@/composables/useEscapeOverlayStack'
-  import { useI18n } from 'vue-i18n'
+import { momentApi } from '@/api'
+import { useEscapeOverlay } from '@/composables/useEscapeOverlayStack'
+import { useI18n } from 'vue-i18n'
 
-  /** 0=永久(全部) -1=不可见；与后端 expireDays 约定一致 */
-  const EXPIRE_DAY_OPTIONS = [180, 30, 3, 0, -1] as const
+/** 0=永久(全部) -1=不可见；与后端 expireDays 约定一致 */
+const EXPIRE_DAY_OPTIONS = [180, 30, 3, 0, -1] as const
 
-  const visible = defineModel<boolean>('show', { default: false })
+const visible = defineModel<boolean>('show', { default: false })
 
-  const props = defineProps<{
-    userId: string
-  }>()
+const props = defineProps<{
+  userId: string
+}>()
 
-  const { t } = useI18n()
+const { t } = useI18n()
 
-  const loading = ref(false)
-  const submitting = ref(false)
-  const selectedDays = ref<number>(0)
+const loading = ref(false)
+const submitting = ref(false)
+const selectedDays = ref<number>(0)
 
-  const options = computed(() =>
-    EXPIRE_DAY_OPTIONS.map((value) => ({
-      value,
-      label: t(`moment.expireDays.options.${value === -1 ? 'invisible' : value}`)
-    }))
-  )
+const options = computed(() =>
+  EXPIRE_DAY_OPTIONS.map((value) => ({
+    value,
+    label: t(`moment.expireDays.options.${value === -1 ? 'invisible' : value}`)
+  }))
+)
 
-  useEscapeOverlay(() => {
-    visible.value = false
-  }, visible)
+useEscapeOverlay(() => {
+  visible.value = false
+}, visible)
 
-  /** 精确匹配选项；否则选最接近的一档（托底） */
-  const normalizeExpireDays = (days: number) => {
-    const value = Number(days)
-    if (!Number.isFinite(value)) return 0
+/** 精确匹配选项；否则选最接近的一档（托底） */
+const normalizeExpireDays = (days: number) => {
+  const value = Number(days)
+  if (!Number.isFinite(value)) return 0
 
-    let best: (typeof EXPIRE_DAY_OPTIONS)[number] = EXPIRE_DAY_OPTIONS[0]
-    let bestDiff = Math.abs(value - best)
+  let best: (typeof EXPIRE_DAY_OPTIONS)[number] = EXPIRE_DAY_OPTIONS[0]
+  let bestDiff = Math.abs(value - best)
 
-    for (const option of EXPIRE_DAY_OPTIONS) {
-      const diff = Math.abs(value - option)
-      if (diff < bestDiff) {
-        best = option
-        bestDiff = diff
+  for (const option of EXPIRE_DAY_OPTIONS) {
+    const diff = Math.abs(value - option)
+    if (diff < bestDiff) {
+      best = option
+      bestDiff = diff
+    }
+  }
+
+  return best
+}
+
+const readExpireDays = (data: { expireDays?: number; ExpireDays?: number }) => {
+  const raw = data.expireDays ?? data.ExpireDays
+  return normalizeExpireDays(raw ?? 0)
+}
+
+const resetState = () => {
+  loading.value = false
+  submitting.value = false
+  selectedDays.value = 0
+}
+
+const loadCurrent = () => {
+  if (!props.userId) return
+
+  loading.value = true
+  momentApi
+    .getSetting({ userId: props.userId })
+    .then((res) => {
+      if (res.code === 0 && res.data) {
+        selectedDays.value = readExpireDays(res.data)
+        return
       }
-    }
+      window.$message.error(res.msg)
+    })
+    .catch(() => {
+      window.$message.error(t('moment.expireDays.loadFailed'))
+    })
+    .finally(() => {
+      loading.value = false
+    })
+}
 
-    return best
+const onCancel = () => {
+  visible.value = false
+}
+
+const onSubmit = () => {
+  if (submitting.value || loading.value) return
+
+  submitting.value = true
+  momentApi
+    .setExpireDays({ expireDays: selectedDays.value })
+    .then((res) => {
+      if (res.code === 0) {
+        window.$message.success(t('moment.expireDays.success'))
+        visible.value = false
+        return
+      }
+      window.$message.error(res.msg)
+    })
+    .catch(() => {
+      window.$message.error(t('moment.expireDays.failed'))
+    })
+    .finally(() => {
+      submitting.value = false
+    })
+}
+
+watch(visible, (show) => {
+  if (show) {
+    loadCurrent()
   }
-
-  const readExpireDays = (data: { expireDays?: number; ExpireDays?: number }) => {
-    const raw = data.expireDays ?? data.ExpireDays
-    return normalizeExpireDays(raw ?? 0)
-  }
-
-  const resetState = () => {
-    loading.value = false
-    submitting.value = false
-    selectedDays.value = 0
-  }
-
-  const loadCurrent = () => {
-    if (!props.userId) return
-
-    loading.value = true
-    momentApi
-      .getSetting({ userId: props.userId })
-      .then((res) => {
-        if (res.code === 0 && res.data) {
-          selectedDays.value = readExpireDays(res.data)
-          return
-        }
-        window.$message.error(res.msg)
-      })
-      .catch(() => {
-        window.$message.error(t('moment.expireDays.loadFailed'))
-      })
-      .finally(() => {
-        loading.value = false
-      })
-  }
-
-  const onCancel = () => {
-    visible.value = false
-  }
-
-  const onSubmit = () => {
-    if (submitting.value || loading.value) return
-
-    submitting.value = true
-    momentApi
-      .setExpireDays({ expireDays: selectedDays.value })
-      .then((res) => {
-        if (res.code === 0) {
-          window.$message.success(t('moment.expireDays.success'))
-          visible.value = false
-          return
-        }
-        window.$message.error(res.msg)
-      })
-      .catch(() => {
-        window.$message.error(t('moment.expireDays.failed'))
-      })
-      .finally(() => {
-        submitting.value = false
-      })
-  }
-
-  watch(visible, (show) => {
-    if (show) {
-      loadCurrent()
-    }
-  })
+})
 </script>
 
 <style scoped lang="scss">

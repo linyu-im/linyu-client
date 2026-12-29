@@ -81,72 +81,72 @@
 </template>
 
 <script setup lang="ts">
-  import { useI18n } from 'vue-i18n'
-  import { LangEnum, ThemePatternEnum } from '@/constants/system'
-  import { useSystemSettingStore } from '@/stores/app/systemSetting'
-  import { useAppSettingsStore, type CloseMainPanelAction } from '@/stores/app/appSettings'
-  import SettingCard from '@/components/Set/SettingCard.vue'
-  import SettingRow from '@/components/Set/SettingRow.vue'
-  import { readAutostartEnabled, syncAutostart } from '@/utils/desktop/autostart'
+import { useI18n } from 'vue-i18n'
+import { LangEnum, ThemePatternEnum } from '@/constants/system'
+import { useSystemSettingStore } from '@/stores/app/systemSetting'
+import { useAppSettingsStore, type CloseMainPanelAction } from '@/stores/app/appSettings'
+import SettingCard from '@/components/Set/SettingCard.vue'
+import SettingRow from '@/components/Set/SettingRow.vue'
+import { readAutostartEnabled, syncAutostart } from '@/utils/desktop/autostart'
 
-  const { t } = useI18n()
-  const systemSetting = useSystemSettingStore()
-  const appSettings = useAppSettingsStore()
-  const autostartLoading = ref(false)
+const { t } = useI18n()
+const systemSetting = useSystemSettingStore()
+const appSettings = useAppSettingsStore()
+const autostartLoading = ref(false)
 
-  const languageOptions = computed(() => [
-    { label: '中文', value: LangEnum.ZH },
-    { label: 'English', value: LangEnum.EN }
-  ])
+const languageOptions = computed(() => [
+  { label: '中文', value: LangEnum.ZH },
+  { label: 'English', value: LangEnum.EN }
+])
 
-  const translateOptions = computed(() => [
-    { label: '中文', value: 'zh' },
-    { label: 'English', value: 'en' }
-  ])
+const translateOptions = computed(() => [
+  { label: '中文', value: 'zh' },
+  { label: 'English', value: 'en' }
+])
 
-  const closeMainPanelOptions = computed(() => [
-    { label: t('settings.general.closeMinimizeToTray'), value: 'minimizeToTray' satisfies CloseMainPanelAction },
-    { label: t('settings.general.closeExitApp'), value: 'exit' satisfies CloseMainPanelAction }
-  ])
+const closeMainPanelOptions = computed(() => [
+  { label: t('settings.general.closeMinimizeToTray'), value: 'minimizeToTray' satisfies CloseMainPanelAction },
+  { label: t('settings.general.closeExitApp'), value: 'exit' satisfies CloseMainPanelAction }
+])
 
-  const appearanceOptions = computed(() => [
-    { label: t('login.settings.theme.system'), value: ThemePatternEnum.OS },
-    { label: t('login.settings.theme.light'), value: ThemePatternEnum.LIGHT },
-    { label: t('login.settings.theme.dark'), value: ThemePatternEnum.DARK }
-  ])
+const appearanceOptions = computed(() => [
+  { label: t('login.settings.theme.system'), value: ThemePatternEnum.OS },
+  { label: t('login.settings.theme.light'), value: ThemePatternEnum.LIGHT },
+  { label: t('login.settings.theme.dark'), value: ThemePatternEnum.DARK }
+])
 
-  const onLanguageChange = (lang: LangEnum) => {
-    systemSetting.setLang(lang)
-  }
+const onLanguageChange = (lang: LangEnum) => {
+  systemSetting.setLang(lang)
+}
 
-  const onAppearanceChange = (pattern: ThemePatternEnum) => {
-    systemSetting.setThemePattern(pattern)
-  }
+const onAppearanceChange = (pattern: ThemePatternEnum) => {
+  systemSetting.setThemePattern(pattern)
+}
 
-  const onAutoLaunchChange = (enabled: boolean) => {
-    const prev = appSettings.general.autoLaunchOnStartup
-    appSettings.setGeneralField('autoLaunchOnStartup', enabled)
-    autostartLoading.value = true
-    syncAutostart(enabled)
-      .then(() => undefined)
-      .catch(() => {
-        appSettings.setGeneralField('autoLaunchOnStartup', prev)
-        window.$message?.error(t('settings.general.autoLaunchFailed'))
-      })
-      .finally(() => {
-        autostartLoading.value = false
-      })
-  }
+const onAutoLaunchChange = (enabled: boolean) => {
+  const prev = appSettings.general.autoLaunchOnStartup
+  appSettings.setGeneralField('autoLaunchOnStartup', enabled)
+  autostartLoading.value = true
+  syncAutostart(enabled)
+    .then(() => undefined)
+    .catch(() => {
+      appSettings.setGeneralField('autoLaunchOnStartup', prev)
+      window.$message?.error(t('settings.general.autoLaunchFailed'))
+    })
+    .finally(() => {
+      autostartLoading.value = false
+    })
+}
 
-  onMounted(() => {
-    readAutostartEnabled()
-      .then((enabled) => {
-        if (enabled !== appSettings.general.autoLaunchOnStartup) {
-          appSettings.setGeneralField('autoLaunchOnStartup', enabled)
-        }
-      })
-      .catch(() => undefined)
-  })
+onMounted(() => {
+  readAutostartEnabled()
+    .then((enabled) => {
+      if (enabled !== appSettings.general.autoLaunchOnStartup) {
+        appSettings.setGeneralField('autoLaunchOnStartup', enabled)
+      }
+    })
+    .catch(() => undefined)
+})
 </script>
 
 <style scoped lang="scss">

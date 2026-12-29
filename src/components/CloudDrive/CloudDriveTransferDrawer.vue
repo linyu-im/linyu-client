@@ -392,385 +392,385 @@
 </template>
 
 <script setup lang="ts">
-  import { DEFAULT_SPACE_DOWNLOAD_PATH } from '@/constants/space'
-  import { useSpaceDownloadStore, type SpaceDownloadTask } from '@/stores/cloudDrive/spaceDownload'
-  import {
-    MAX_TRANSFER_PARALLEL,
-    normalizeTransferParallel,
-    SPACE_UPLOAD_RECORD_KEEP_DAYS,
-    useSpaceUploadStore,
-    type SpaceUploadTask
-  } from '@/stores/cloudDrive/spaceUpload'
-  import { useUserStore } from '@/stores/user/user'
-  import { getDriveListFileIconUrl } from '@/utils/file/fileIcon'
-  import {
-    cancelSpaceDownload,
-    clearCompletedSpaceDownloads,
-    initSpaceDownloadManager,
-    pauseAllSpaceDownloads,
-    pauseSpaceDownload,
-    refreshSpaceDownloadQueue,
-    resumeSpaceDownload
-  } from '@/utils/file/spaceDownloadManager'
-  import {
-    cancelSpaceUpload,
-    clearCompletedSpaceUploads,
-    initSpaceUploadManager,
-    pauseAllSpaceUploads,
-    pauseSpaceUpload,
-    refreshSpaceUploadQueue,
-    resumeSpaceUpload
-  } from '@/utils/file/spaceUploadManager'
-  import { open } from '@tauri-apps/plugin-dialog'
-  import type { SelectOption } from 'naive-ui'
-  import { storeToRefs } from 'pinia'
-  import { useI18n } from 'vue-i18n'
+import { DEFAULT_SPACE_DOWNLOAD_PATH } from '@/constants/space'
+import { useSpaceDownloadStore, type SpaceDownloadTask } from '@/stores/cloudDrive/spaceDownload'
+import {
+  MAX_TRANSFER_PARALLEL,
+  normalizeTransferParallel,
+  SPACE_UPLOAD_RECORD_KEEP_DAYS,
+  useSpaceUploadStore,
+  type SpaceUploadTask
+} from '@/stores/cloudDrive/spaceUpload'
+import { useUserStore } from '@/stores/user/user'
+import { getDriveListFileIconUrl } from '@/utils/file/fileIcon'
+import {
+  cancelSpaceDownload,
+  clearCompletedSpaceDownloads,
+  initSpaceDownloadManager,
+  pauseAllSpaceDownloads,
+  pauseSpaceDownload,
+  refreshSpaceDownloadQueue,
+  resumeSpaceDownload
+} from '@/utils/file/spaceDownloadManager'
+import {
+  cancelSpaceUpload,
+  clearCompletedSpaceUploads,
+  initSpaceUploadManager,
+  pauseAllSpaceUploads,
+  pauseSpaceUpload,
+  refreshSpaceUploadQueue,
+  resumeSpaceUpload
+} from '@/utils/file/spaceUploadManager'
+import { open } from '@tauri-apps/plugin-dialog'
+import type { SelectOption } from 'naive-ui'
+import { storeToRefs } from 'pinia'
+import { useI18n } from 'vue-i18n'
 
-  type TransferTab = 'uploading' | 'downloading' | 'completed'
-  type PanelView = 'list' | 'settings'
+type TransferTab = 'uploading' | 'downloading' | 'completed'
+type PanelView = 'list' | 'settings'
 
-  interface TransferProgressItem {
-    id: string
-    name: string
-    path: string
-    icon: string
-    percent: number
-    speed: string
-    remain: string
-    canPause: boolean
-    canResume: boolean
-    failed: boolean
-    statusText: string
-  }
+interface TransferProgressItem {
+  id: string
+  name: string
+  path: string
+  icon: string
+  percent: number
+  speed: string
+  remain: string
+  canPause: boolean
+  canResume: boolean
+  failed: boolean
+  statusText: string
+}
 
-  interface TransferDoneItem {
-    id: string
-    name: string
-    path: string
-    icon: string
-    size: string
-    time: string
-    instant: boolean
-    cancelled: boolean
-  }
+interface TransferDoneItem {
+  id: string
+  name: string
+  path: string
+  icon: string
+  size: string
+  time: string
+  instant: boolean
+  cancelled: boolean
+}
 
-  interface Props {
-    show: boolean
-  }
+interface Props {
+  show: boolean
+}
 
-  const props = defineProps<Props>()
+const props = defineProps<Props>()
 
-  const emit = defineEmits<{
-    'update:show': [value: boolean]
-  }>()
+const emit = defineEmits<{
+  'update:show': [value: boolean]
+}>()
 
-  const { t } = useI18n()
-  const userStore = useUserStore()
-  const spaceUploadStore = useSpaceUploadStore()
-  const spaceDownloadStore = useSpaceDownloadStore()
-  const { tasks, uploadParallel, downloadParallel, downloadPath, useDefaultDownloadPath, transferActiveTab } =
-    storeToRefs(spaceUploadStore)
-  const { tasks: downloadTasks } = storeToRefs(spaceDownloadStore)
-  const displayDownloadPath = computed(
-    () => downloadPath.value.trim() || (useDefaultDownloadPath.value ? DEFAULT_SPACE_DOWNLOAD_PATH : '')
-  )
-  const uploadParallelLimit = computed(() => normalizeTransferParallel(uploadParallel.value))
-  const downloadParallelLimit = computed(() => normalizeTransferParallel(downloadParallel.value))
+const { t } = useI18n()
+const userStore = useUserStore()
+const spaceUploadStore = useSpaceUploadStore()
+const spaceDownloadStore = useSpaceDownloadStore()
+const { tasks, uploadParallel, downloadParallel, downloadPath, useDefaultDownloadPath, transferActiveTab } =
+  storeToRefs(spaceUploadStore)
+const { tasks: downloadTasks } = storeToRefs(spaceDownloadStore)
+const displayDownloadPath = computed(
+  () => downloadPath.value.trim() || (useDefaultDownloadPath.value ? DEFAULT_SPACE_DOWNLOAD_PATH : '')
+)
+const uploadParallelLimit = computed(() => normalizeTransferParallel(uploadParallel.value))
+const downloadParallelLimit = computed(() => normalizeTransferParallel(downloadParallel.value))
 
-  const panelView = ref<PanelView>('list')
-  const activeTab = computed({
-    get: () => transferActiveTab.value,
-    set: (value: TransferTab) => spaceUploadStore.setTransferActiveTab(value)
+const panelView = ref<PanelView>('list')
+const activeTab = computed({
+  get: () => transferActiveTab.value,
+  set: (value: TransferTab) => spaceUploadStore.setTransferActiveTab(value)
+})
+const recordKeepDays = SPACE_UPLOAD_RECORD_KEEP_DAYS
+
+const drawerWidth = computed(() => (panelView.value === 'settings' ? 720 : 420))
+
+const tabs: { key: TransferTab; labelKey: string }[] = [
+  { key: 'uploading', labelKey: 'drive.transfer.tabs.uploading' },
+  { key: 'downloading', labelKey: 'drive.transfer.tabs.downloading' },
+  { key: 'completed', labelKey: 'drive.transfer.tabs.completed' }
+]
+
+const parallelOptions = computed<SelectOption[]>(() =>
+  Array.from({ length: MAX_TRANSFER_PARALLEL }, (_, index) => {
+    const value = index + 1
+    return { label: String(value), value }
   })
-  const recordKeepDays = SPACE_UPLOAD_RECORD_KEEP_DAYS
+)
 
-  const drawerWidth = computed(() => (panelView.value === 'settings' ? 720 : 420))
+const formatBytes = (bytes: number) => {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B'
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`
+  if (bytes < 1024 * 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024 / 1024).toFixed(1)} GB`
+  return `${(bytes / 1024 / 1024 / 1024 / 1024).toFixed(1)} TB`
+}
 
-  const tabs: { key: TransferTab; labelKey: string }[] = [
-    { key: 'uploading', labelKey: 'drive.transfer.tabs.uploading' },
-    { key: 'downloading', labelKey: 'drive.transfer.tabs.downloading' },
-    { key: 'completed', labelKey: 'drive.transfer.tabs.completed' }
-  ]
+const formatSpeed = (bps: number) => {
+  if (!Number.isFinite(bps) || bps <= 0) return ''
+  return `${formatBytes(bps)}/s`
+}
 
-  const parallelOptions = computed<SelectOption[]>(() =>
-    Array.from({ length: MAX_TRANSFER_PARALLEL }, (_, index) => {
-      const value = index + 1
-      return { label: String(value), value }
-    })
-  )
+const formatRemainByProgress = (
+  status: string,
+  activeStatus: string,
+  speedBps: number,
+  progress: number,
+  fileSize: number
+) => {
+  if (status !== activeStatus || speedBps <= 0 || progress >= 100) return ''
+  const remainBytes = Math.max(0, fileSize * (1 - progress / 100))
+  const seconds = Math.ceil(remainBytes / speedBps)
+  if (seconds < 60) return `${seconds}s`
+  const minutes = Math.floor(seconds / 60)
+  const rest = seconds % 60
+  if (minutes < 60) return `${minutes}m ${String(rest).padStart(2, '0')}s`
+  const hours = Math.floor(minutes / 60)
+  return `${hours}h ${String(minutes % 60).padStart(2, '0')}m`
+}
 
-  const formatBytes = (bytes: number) => {
-    if (!Number.isFinite(bytes) || bytes <= 0) return '0 B'
-    if (bytes < 1024) return `${bytes} B`
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-    if (bytes < 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`
-    if (bytes < 1024 * 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024 / 1024).toFixed(1)} GB`
-    return `${(bytes / 1024 / 1024 / 1024 / 1024).toFixed(1)} TB`
+const formatRemain = (task: SpaceUploadTask) =>
+  formatRemainByProgress(task.status, 'uploading', task.speedBps, task.progress, task.fileSize)
+
+const formatDownloadRemain = (task: SpaceDownloadTask) =>
+  formatRemainByProgress(task.status, 'downloading', task.speedBps, task.progress, task.fileSize)
+
+const formatDoneTime = (iso: string) => {
+  if (!iso) return ''
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ''
+  const pad = (value: number) => String(value).padStart(2, '0')
+  return `${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
+const resolveErrorText = (task: SpaceUploadTask) => {
+  if (!task.errorMsg) return ''
+  if (task.errorMsg === 'file missing' || task.errorMsg === 'FILE_MISSING') {
+    return t('drive.transfer.errors.fileMissing')
   }
-
-  const formatSpeed = (bps: number) => {
-    if (!Number.isFinite(bps) || bps <= 0) return ''
-    return `${formatBytes(bps)}/s`
+  if (task.errorMsg === 'invalid file size' || task.errorMsg === 'INVALID_FILE_SIZE') {
+    return t('drive.transfer.errors.invalidFileSize')
   }
-
-  const formatRemainByProgress = (
-    status: string,
-    activeStatus: string,
-    speedBps: number,
-    progress: number,
-    fileSize: number
-  ) => {
-    if (status !== activeStatus || speedBps <= 0 || progress >= 100) return ''
-    const remainBytes = Math.max(0, fileSize * (1 - progress / 100))
-    const seconds = Math.ceil(remainBytes / speedBps)
-    if (seconds < 60) return `${seconds}s`
-    const minutes = Math.floor(seconds / 60)
-    const rest = seconds % 60
-    if (minutes < 60) return `${minutes}m ${String(rest).padStart(2, '0')}s`
-    const hours = Math.floor(minutes / 60)
-    return `${hours}h ${String(minutes % 60).padStart(2, '0')}m`
+  if (task.errorMsg === 'check upload failed' || task.errorMsg === 'CHECK_FAILED') {
+    return t('drive.transfer.errors.checkFailed')
   }
+  if (task.errorMsg === 'UPLOAD_FAILED') return t('drive.transfer.errors.uploadFailed')
+  return task.errorMsg
+}
 
-  const formatRemain = (task: SpaceUploadTask) =>
-    formatRemainByProgress(task.status, 'uploading', task.speedBps, task.progress, task.fileSize)
+const resolveStatusText = (task: SpaceUploadTask) => {
+  if (task.status === 'failed') return resolveErrorText(task) || t('drive.transfer.status.failed')
+  if (task.status === 'paused') return t('drive.transfer.status.paused')
+  if (task.status === 'pending') return t('drive.transfer.status.pending')
+  if (task.status === 'hashing') return t('drive.transfer.status.hashing')
+  if (task.status === 'checking') return t('drive.transfer.status.checking')
+  return ''
+}
 
-  const formatDownloadRemain = (task: SpaceDownloadTask) =>
-    formatRemainByProgress(task.status, 'downloading', task.speedBps, task.progress, task.fileSize)
+const ACTIVE_UPLOAD_STATUSES = new Set(['pending', 'hashing', 'checking', 'uploading', 'paused', 'failed'])
 
-  const formatDoneTime = (iso: string) => {
-    if (!iso) return ''
-    const date = new Date(iso)
-    if (Number.isNaN(date.getTime())) return ''
-    const pad = (value: number) => String(value).padStart(2, '0')
-    return `${pad(date.getHours())}:${pad(date.getMinutes())}`
+const uploadingItems = computed<TransferProgressItem[]>(() =>
+  tasks.value
+    .filter((task) => ACTIVE_UPLOAD_STATUSES.has(task.status))
+    .map((task) => ({
+      id: task.id,
+      name: task.fileName,
+      path: task.parentPath,
+      icon: getDriveListFileIconUrl(task.fileName),
+      percent: task.progress,
+      speed: task.status === 'uploading' ? formatSpeed(task.speedBps) : '',
+      remain: formatRemain(task),
+      canPause: ['pending', 'hashing', 'checking', 'uploading'].includes(task.status),
+      canResume: ['paused', 'failed'].includes(task.status),
+      failed: task.status === 'failed',
+      statusText: resolveStatusText(task)
+    }))
+)
+
+const resolveDownloadErrorText = (task: SpaceDownloadTask) => {
+  if (!task.errorMsg) return ''
+  if (task.errorMsg === 'EMPTY_DOWNLOAD_URL') return t('drive.transfer.errors.emptyDownloadUrl')
+  if (task.errorMsg === 'DOWNLOAD_FAILED') return t('drive.transfer.errors.downloadFailed')
+  return task.errorMsg
+}
+
+const resolveDownloadStatusText = (task: SpaceDownloadTask) => {
+  if (task.status === 'failed') return resolveDownloadErrorText(task) || t('drive.transfer.status.failed')
+  if (task.status === 'paused') return t('drive.transfer.status.paused')
+  if (task.status === 'pending') return t('drive.transfer.status.pending')
+  return ''
+}
+
+const resolveDownloadDir = (savePath: string) => {
+  const normalized = (savePath || '').replace(/\\/g, '/').replace(/\/+$/, '')
+  if (!normalized) return ''
+  const index = normalized.lastIndexOf('/')
+  return index > 0 ? normalized.slice(0, index) : normalized
+}
+
+const ACTIVE_DOWNLOAD_STATUSES = new Set(['pending', 'downloading', 'paused', 'failed'])
+
+const downloadingItems = computed<TransferProgressItem[]>(() =>
+  downloadTasks.value
+    .filter((task) => ACTIVE_DOWNLOAD_STATUSES.has(task.status))
+    .map((task) => ({
+      id: task.id,
+      name: task.fileName,
+      path: resolveDownloadDir(task.savePath) || task.savePath,
+      icon: getDriveListFileIconUrl(task.fileName),
+      percent: task.progress,
+      speed: task.status === 'downloading' ? formatSpeed(task.speedBps) : '',
+      remain: formatDownloadRemain(task),
+      canPause: ['pending', 'downloading'].includes(task.status),
+      canResume: ['paused', 'failed'].includes(task.status),
+      failed: task.status === 'failed',
+      statusText: resolveDownloadStatusText(task)
+    }))
+)
+
+const getTabBadgeCount = (key: TransferTab) => {
+  if (key === 'uploading') return uploadingItems.value.length
+  if (key === 'downloading') return downloadingItems.value.length
+  return 0
+}
+
+const formatBadgeCount = (count: number) => (count > 99 ? '99+' : String(count))
+
+const completedUploads = computed<TransferDoneItem[]>(() =>
+  tasks.value
+    .filter((task) => task.status === 'completed' || task.status === 'cancelled')
+    .map((task) => ({
+      id: task.id,
+      name: task.fileName,
+      path: task.parentPath,
+      icon: getDriveListFileIconUrl(task.fileName),
+      size: formatBytes(task.fileSize),
+      time: formatDoneTime(task.completedAt || task.updatedAt),
+      instant: task.instantUpload,
+      cancelled: task.status === 'cancelled'
+    }))
+)
+
+const completedDownloads = computed<TransferDoneItem[]>(() =>
+  downloadTasks.value
+    .filter((task) => task.status === 'completed' || task.status === 'cancelled')
+    .map((task) => ({
+      id: task.id,
+      name: task.fileName,
+      path: task.savePath,
+      icon: getDriveListFileIconUrl(task.fileName),
+      size: formatBytes(task.fileSize),
+      time: formatDoneTime(task.completedAt || task.updatedAt),
+      instant: false,
+      cancelled: task.status === 'cancelled'
+    }))
+)
+
+const onUpdateShow = (value: boolean) => {
+  emit('update:show', value)
+  spaceUploadStore.setTransferDrawerVisible(value)
+}
+
+const close = () => {
+  onUpdateShow(false)
+}
+
+const onPause = (id: string) => {
+  pauseSpaceUpload(id)
+}
+
+const onResume = (id: string) => {
+  resumeSpaceUpload(id)
+}
+
+const onCancel = (id: string) => {
+  cancelSpaceUpload(id)
+}
+
+const onPauseDownload = (id: string) => {
+  pauseSpaceDownload(id)
+}
+
+const onResumeDownload = (id: string) => {
+  resumeSpaceDownload(id)
+}
+
+const onCancelDownload = (id: string) => {
+  cancelSpaceDownload(id)
+}
+
+const onPauseAll = () => {
+  if (activeTab.value === 'downloading') {
+    pauseAllSpaceDownloads()
+    return
   }
+  pauseAllSpaceUploads()
+}
 
-  const resolveErrorText = (task: SpaceUploadTask) => {
-    if (!task.errorMsg) return ''
-    if (task.errorMsg === 'file missing' || task.errorMsg === 'FILE_MISSING') {
-      return t('drive.transfer.errors.fileMissing')
+const onClearCompleted = () => {
+  clearCompletedSpaceUploads()
+  clearCompletedSpaceDownloads()
+}
+
+const onUploadParallelChange = (value: string | number | null) => {
+  if (value === null) return
+  spaceUploadStore.setUploadParallel(normalizeTransferParallel(value))
+  refreshSpaceUploadQueue()
+}
+
+const onDownloadParallelChange = (value: string | number | null) => {
+  if (value === null) return
+  spaceUploadStore.setDownloadParallel(normalizeTransferParallel(value))
+  refreshSpaceDownloadQueue()
+}
+
+const onDownloadPathChange = (value: string) => {
+  spaceUploadStore.setDownloadPath(value)
+}
+
+const onUseDefaultDownloadPathChange = (value: boolean) => {
+  spaceUploadStore.setUseDefaultDownloadPath(value)
+}
+
+const browseDownloadPath = () => {
+  open({
+    directory: true,
+    multiple: false,
+    title: t('drive.transfer.settings.browseTitle'),
+    defaultPath: displayDownloadPath.value || DEFAULT_SPACE_DOWNLOAD_PATH
+  }).then((selected) => {
+    if (typeof selected === 'string' && selected) {
+      spaceUploadStore.setDownloadPath(selected.replace(/\\/g, '/'))
     }
-    if (task.errorMsg === 'invalid file size' || task.errorMsg === 'INVALID_FILE_SIZE') {
-      return t('drive.transfer.errors.invalidFileSize')
+  })
+}
+
+watch(
+  () => props.show,
+  (show) => {
+    if (!show) panelView.value = 'list'
+    else {
+      initSpaceUploadManager(userStore.authInfo.userId)
+      initSpaceDownloadManager(userStore.authInfo.userId)
     }
-    if (task.errorMsg === 'check upload failed' || task.errorMsg === 'CHECK_FAILED') {
-      return t('drive.transfer.errors.checkFailed')
+  }
+)
+
+watch(
+  () => userStore.authInfo.userId,
+  (userId) => {
+    if (userId) {
+      // 规范化持久化的并行数（非法值回落默认）
+      spaceUploadStore.setUploadParallel(normalizeTransferParallel(uploadParallel.value))
+      spaceUploadStore.setDownloadParallel(normalizeTransferParallel(downloadParallel.value))
+      initSpaceUploadManager(userId)
+      initSpaceDownloadManager(userId)
     }
-    if (task.errorMsg === 'UPLOAD_FAILED') return t('drive.transfer.errors.uploadFailed')
-    return task.errorMsg
-  }
-
-  const resolveStatusText = (task: SpaceUploadTask) => {
-    if (task.status === 'failed') return resolveErrorText(task) || t('drive.transfer.status.failed')
-    if (task.status === 'paused') return t('drive.transfer.status.paused')
-    if (task.status === 'pending') return t('drive.transfer.status.pending')
-    if (task.status === 'hashing') return t('drive.transfer.status.hashing')
-    if (task.status === 'checking') return t('drive.transfer.status.checking')
-    return ''
-  }
-
-  const ACTIVE_UPLOAD_STATUSES = new Set(['pending', 'hashing', 'checking', 'uploading', 'paused', 'failed'])
-
-  const uploadingItems = computed<TransferProgressItem[]>(() =>
-    tasks.value
-      .filter((task) => ACTIVE_UPLOAD_STATUSES.has(task.status))
-      .map((task) => ({
-        id: task.id,
-        name: task.fileName,
-        path: task.parentPath,
-        icon: getDriveListFileIconUrl(task.fileName),
-        percent: task.progress,
-        speed: task.status === 'uploading' ? formatSpeed(task.speedBps) : '',
-        remain: formatRemain(task),
-        canPause: ['pending', 'hashing', 'checking', 'uploading'].includes(task.status),
-        canResume: ['paused', 'failed'].includes(task.status),
-        failed: task.status === 'failed',
-        statusText: resolveStatusText(task)
-      }))
-  )
-
-  const resolveDownloadErrorText = (task: SpaceDownloadTask) => {
-    if (!task.errorMsg) return ''
-    if (task.errorMsg === 'EMPTY_DOWNLOAD_URL') return t('drive.transfer.errors.emptyDownloadUrl')
-    if (task.errorMsg === 'DOWNLOAD_FAILED') return t('drive.transfer.errors.downloadFailed')
-    return task.errorMsg
-  }
-
-  const resolveDownloadStatusText = (task: SpaceDownloadTask) => {
-    if (task.status === 'failed') return resolveDownloadErrorText(task) || t('drive.transfer.status.failed')
-    if (task.status === 'paused') return t('drive.transfer.status.paused')
-    if (task.status === 'pending') return t('drive.transfer.status.pending')
-    return ''
-  }
-
-  const resolveDownloadDir = (savePath: string) => {
-    const normalized = (savePath || '').replace(/\\/g, '/').replace(/\/+$/, '')
-    if (!normalized) return ''
-    const index = normalized.lastIndexOf('/')
-    return index > 0 ? normalized.slice(0, index) : normalized
-  }
-
-  const ACTIVE_DOWNLOAD_STATUSES = new Set(['pending', 'downloading', 'paused', 'failed'])
-
-  const downloadingItems = computed<TransferProgressItem[]>(() =>
-    downloadTasks.value
-      .filter((task) => ACTIVE_DOWNLOAD_STATUSES.has(task.status))
-      .map((task) => ({
-        id: task.id,
-        name: task.fileName,
-        path: resolveDownloadDir(task.savePath) || task.savePath,
-        icon: getDriveListFileIconUrl(task.fileName),
-        percent: task.progress,
-        speed: task.status === 'downloading' ? formatSpeed(task.speedBps) : '',
-        remain: formatDownloadRemain(task),
-        canPause: ['pending', 'downloading'].includes(task.status),
-        canResume: ['paused', 'failed'].includes(task.status),
-        failed: task.status === 'failed',
-        statusText: resolveDownloadStatusText(task)
-      }))
-  )
-
-  const getTabBadgeCount = (key: TransferTab) => {
-    if (key === 'uploading') return uploadingItems.value.length
-    if (key === 'downloading') return downloadingItems.value.length
-    return 0
-  }
-
-  const formatBadgeCount = (count: number) => (count > 99 ? '99+' : String(count))
-
-  const completedUploads = computed<TransferDoneItem[]>(() =>
-    tasks.value
-      .filter((task) => task.status === 'completed' || task.status === 'cancelled')
-      .map((task) => ({
-        id: task.id,
-        name: task.fileName,
-        path: task.parentPath,
-        icon: getDriveListFileIconUrl(task.fileName),
-        size: formatBytes(task.fileSize),
-        time: formatDoneTime(task.completedAt || task.updatedAt),
-        instant: task.instantUpload,
-        cancelled: task.status === 'cancelled'
-      }))
-  )
-
-  const completedDownloads = computed<TransferDoneItem[]>(() =>
-    downloadTasks.value
-      .filter((task) => task.status === 'completed' || task.status === 'cancelled')
-      .map((task) => ({
-        id: task.id,
-        name: task.fileName,
-        path: task.savePath,
-        icon: getDriveListFileIconUrl(task.fileName),
-        size: formatBytes(task.fileSize),
-        time: formatDoneTime(task.completedAt || task.updatedAt),
-        instant: false,
-        cancelled: task.status === 'cancelled'
-      }))
-  )
-
-  const onUpdateShow = (value: boolean) => {
-    emit('update:show', value)
-    spaceUploadStore.setTransferDrawerVisible(value)
-  }
-
-  const close = () => {
-    onUpdateShow(false)
-  }
-
-  const onPause = (id: string) => {
-    pauseSpaceUpload(id)
-  }
-
-  const onResume = (id: string) => {
-    resumeSpaceUpload(id)
-  }
-
-  const onCancel = (id: string) => {
-    cancelSpaceUpload(id)
-  }
-
-  const onPauseDownload = (id: string) => {
-    pauseSpaceDownload(id)
-  }
-
-  const onResumeDownload = (id: string) => {
-    resumeSpaceDownload(id)
-  }
-
-  const onCancelDownload = (id: string) => {
-    cancelSpaceDownload(id)
-  }
-
-  const onPauseAll = () => {
-    if (activeTab.value === 'downloading') {
-      pauseAllSpaceDownloads()
-      return
-    }
-    pauseAllSpaceUploads()
-  }
-
-  const onClearCompleted = () => {
-    clearCompletedSpaceUploads()
-    clearCompletedSpaceDownloads()
-  }
-
-  const onUploadParallelChange = (value: string | number | null) => {
-    if (value === null) return
-    spaceUploadStore.setUploadParallel(normalizeTransferParallel(value))
-    refreshSpaceUploadQueue()
-  }
-
-  const onDownloadParallelChange = (value: string | number | null) => {
-    if (value === null) return
-    spaceUploadStore.setDownloadParallel(normalizeTransferParallel(value))
-    refreshSpaceDownloadQueue()
-  }
-
-  const onDownloadPathChange = (value: string) => {
-    spaceUploadStore.setDownloadPath(value)
-  }
-
-  const onUseDefaultDownloadPathChange = (value: boolean) => {
-    spaceUploadStore.setUseDefaultDownloadPath(value)
-  }
-
-  const browseDownloadPath = () => {
-    open({
-      directory: true,
-      multiple: false,
-      title: t('drive.transfer.settings.browseTitle'),
-      defaultPath: displayDownloadPath.value || DEFAULT_SPACE_DOWNLOAD_PATH
-    }).then((selected) => {
-      if (typeof selected === 'string' && selected) {
-        spaceUploadStore.setDownloadPath(selected.replace(/\\/g, '/'))
-      }
-    })
-  }
-
-  watch(
-    () => props.show,
-    (show) => {
-      if (!show) panelView.value = 'list'
-      else {
-        initSpaceUploadManager(userStore.authInfo.userId)
-        initSpaceDownloadManager(userStore.authInfo.userId)
-      }
-    }
-  )
-
-  watch(
-    () => userStore.authInfo.userId,
-    (userId) => {
-      if (userId) {
-        // 规范化持久化的并行数（非法值回落默认）
-        spaceUploadStore.setUploadParallel(normalizeTransferParallel(uploadParallel.value))
-        spaceUploadStore.setDownloadParallel(normalizeTransferParallel(downloadParallel.value))
-        initSpaceUploadManager(userId)
-        initSpaceDownloadManager(userId)
-      }
-    },
-    { immediate: true }
-  )
+  },
+  { immediate: true }
+)
 </script>
 
 <style scoped lang="scss">

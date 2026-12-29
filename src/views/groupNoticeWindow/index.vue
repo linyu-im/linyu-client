@@ -113,232 +113,232 @@
 </template>
 
 <script setup lang="ts">
-  import { useI18n } from 'vue-i18n'
-  import { groupApi } from '@/api'
-  import { useGroupNoticeStore } from '@/stores/chat/groupNotice'
-  import { useNameStore } from '@/stores/user/name'
-  import { usePeerInfoStore } from '@/stores/user/peerInfo'
-  import type { GroupNotice } from '@/types/api/group'
-  import { parseBackendTime } from '@/utils/common/time'
-  import { closeCurrentWindow, minimizeCurrentWindow, ShowCurrentWindow } from '@/utils/desktop/window'
+import { useI18n } from 'vue-i18n'
+import { groupApi } from '@/api'
+import { useGroupNoticeStore } from '@/stores/chat/groupNotice'
+import { useNameStore } from '@/stores/user/name'
+import { usePeerInfoStore } from '@/stores/user/peerInfo'
+import type { GroupNotice } from '@/types/api/group'
+import { parseBackendTime } from '@/utils/common/time'
+import { closeCurrentWindow, minimizeCurrentWindow, ShowCurrentWindow } from '@/utils/desktop/window'
 
-  interface NoticeSegment {
-    type: 'text' | 'link'
-    text: string
-  }
+interface NoticeSegment {
+  type: 'text' | 'link'
+  text: string
+}
 
-  const URL_RE = /(https?:\/\/[^\s]+)/g
+const URL_RE = /(https?:\/\/[^\s]+)/g
 
-  const { t } = useI18n()
-  const dialog = useDialog()
-  const groupNoticeStore = useGroupNoticeStore()
-  const nameStore = useNameStore()
-  const peerInfoStore = usePeerInfoStore()
+const { t } = useI18n()
+const dialog = useDialog()
+const groupNoticeStore = useGroupNoticeStore()
+const nameStore = useNameStore()
+const peerInfoStore = usePeerInfoStore()
 
-  const isCompose = ref(false)
-  const editingNoticeId = ref('')
-  const composeContent = ref('')
-  const composePinned = ref(false)
-  const publishing = ref(false)
-  const expandedIds = ref<Set<string>>(new Set())
-  const noticeList = ref<GroupNotice[]>([])
-  const authorNames = ref<Record<string, string>>({})
+const isCompose = ref(false)
+const editingNoticeId = ref('')
+const composeContent = ref('')
+const composePinned = ref(false)
+const publishing = ref(false)
+const expandedIds = ref<Set<string>>(new Set())
+const noticeList = ref<GroupNotice[]>([])
+const authorNames = ref<Record<string, string>>({})
 
-  const isEditing = computed(() => !!editingNoticeId.value)
-  const pageTitle = computed(() => groupNoticeStore.groupName || t('groupNotice.windowTitle'))
-  const composeTitle = computed(() => {
-    if (!isCompose.value) return pageTitle.value
-    return isEditing.value ? t('groupNotice.editTitle') : t('groupNotice.publishTitle')
+const isEditing = computed(() => !!editingNoticeId.value)
+const pageTitle = computed(() => groupNoticeStore.groupName || t('groupNotice.windowTitle'))
+const composeTitle = computed(() => {
+  if (!isCompose.value) return pageTitle.value
+  return isEditing.value ? t('groupNotice.editTitle') : t('groupNotice.publishTitle')
+})
+
+const pad = (n: number) => String(n).padStart(2, '0')
+
+const formatNoticeTime = (timeStr: string) => {
+  const date = parseBackendTime(timeStr)
+  if (Number.isNaN(date.getTime())) return ''
+  return `${date.getFullYear()}/${pad(date.getMonth() + 1)}/${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
+const parseContentLines = (content: string): NoticeSegment[][] => {
+  return content.split('\n').map((line) => {
+    const parts = line.split(URL_RE)
+    return parts
+      .filter((part) => part.length > 0)
+      .map((part) => ({
+        type: /^https?:\/\//.test(part) ? ('link' as const) : ('text' as const),
+        text: part
+      }))
   })
+}
 
-  const pad = (n: number) => String(n).padStart(2, '0')
+const isExpandable = (content: string) => {
+  const lines = content.split('\n')
+  return lines.length > 3 || content.length > 90
+}
 
-  const formatNoticeTime = (timeStr: string) => {
-    const date = parseBackendTime(timeStr)
-    if (Number.isNaN(date.getTime())) return ''
-    return `${date.getFullYear()}/${pad(date.getMonth() + 1)}/${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
-  }
+const getAuthorName = (userId: string) => {
+  return authorNames.value[userId] || userId
+}
 
-  const parseContentLines = (content: string): NoticeSegment[][] => {
-    return content.split('\n').map((line) => {
-      const parts = line.split(URL_RE)
-      return parts
-        .filter((part) => part.length > 0)
-        .map((part) => ({
-          type: /^https?:\/\//.test(part) ? ('link' as const) : ('text' as const),
-          text: part
-        }))
-    })
-  }
-
-  const isExpandable = (content: string) => {
-    const lines = content.split('\n')
-    return lines.length > 3 || content.length > 90
-  }
-
-  const getAuthorName = (userId: string) => {
-    return authorNames.value[userId] || userId
-  }
-
-  const resolveAuthorNames = (list: GroupNotice[]) => {
-    const ids = [...new Set(list.map((item) => item.publisherUserId).filter(Boolean))]
-    ids.forEach((userId) => {
-      const cached = nameStore.getCachedName('user', userId)
-      if (cached) {
-        authorNames.value = { ...authorNames.value, [userId]: cached }
-        return
-      }
-      nameStore.resolveName('user', userId).then((name) => {
-        if (!name) return
-        authorNames.value = { ...authorNames.value, [userId]: name }
-      })
-    })
-  }
-
-  const sortNotices = (list: GroupNotice[]) => {
-    return [...list].sort((a, b) => {
-      if (a.isTop !== b.isTop) return a.isTop ? -1 : 1
-      return parseBackendTime(b.createdAt).getTime() - parseBackendTime(a.createdAt).getTime()
-    })
-  }
-
-  const fetchNotices = () => {
-    const groupId = groupNoticeStore.groupId
-    if (!groupId) {
-      noticeList.value = []
+const resolveAuthorNames = (list: GroupNotice[]) => {
+  const ids = [...new Set(list.map((item) => item.publisherUserId).filter(Boolean))]
+  ids.forEach((userId) => {
+    const cached = nameStore.getCachedName('user', userId)
+    if (cached) {
+      authorNames.value = { ...authorNames.value, [userId]: cached }
       return
     }
-
-    groupApi.listNotices({ groupId }).then((res) => {
-      if (res.code === 0 && res.data) {
-        noticeList.value = sortNotices(res.data)
-        resolveAuthorNames(noticeList.value)
-      } else {
-        noticeList.value = []
-        window.$message.error(res.msg)
-      }
+    nameStore.resolveName('user', userId).then((name) => {
+      if (!name) return
+      authorNames.value = { ...authorNames.value, [userId]: name }
     })
+  })
+}
+
+const sortNotices = (list: GroupNotice[]) => {
+  return [...list].sort((a, b) => {
+    if (a.isTop !== b.isTop) return a.isTop ? -1 : 1
+    return parseBackendTime(b.createdAt).getTime() - parseBackendTime(a.createdAt).getTime()
+  })
+}
+
+const fetchNotices = () => {
+  const groupId = groupNoticeStore.groupId
+  if (!groupId) {
+    noticeList.value = []
+    return
   }
 
-  const refreshGroupInfo = () => {
-    const groupId = groupNoticeStore.groupId
-    if (!groupId) return
-    peerInfoStore.refreshGroup(groupId)
-  }
-
-  const toggleExpand = (id: string) => {
-    const next = new Set(expandedIds.value)
-    if (next.has(id)) {
-      next.delete(id)
+  groupApi.listNotices({ groupId }).then((res) => {
+    if (res.code === 0 && res.data) {
+      noticeList.value = sortNotices(res.data)
+      resolveAuthorNames(noticeList.value)
     } else {
-      next.add(id)
+      noticeList.value = []
+      window.$message.error(res.msg)
     }
-    expandedIds.value = next
+  })
+}
+
+const refreshGroupInfo = () => {
+  const groupId = groupNoticeStore.groupId
+  if (!groupId) return
+  peerInfoStore.refreshGroup(groupId)
+}
+
+const toggleExpand = (id: string) => {
+  const next = new Set(expandedIds.value)
+  if (next.has(id)) {
+    next.delete(id)
+  } else {
+    next.add(id)
   }
+  expandedIds.value = next
+}
 
-  const openCompose = () => {
-    editingNoticeId.value = ''
-    composeContent.value = ''
-    composePinned.value = false
-    isCompose.value = true
-  }
+const openCompose = () => {
+  editingNoticeId.value = ''
+  composeContent.value = ''
+  composePinned.value = false
+  isCompose.value = true
+}
 
-  const closeCompose = () => {
-    isCompose.value = false
-    editingNoticeId.value = ''
-    composeContent.value = ''
-    composePinned.value = false
-  }
+const closeCompose = () => {
+  isCompose.value = false
+  editingNoticeId.value = ''
+  composeContent.value = ''
+  composePinned.value = false
+}
 
-  const onEdit = (item: GroupNotice) => {
-    editingNoticeId.value = item.id
-    composeContent.value = item.content
-    composePinned.value = item.isTop
-    isCompose.value = true
-  }
+const onEdit = (item: GroupNotice) => {
+  editingNoticeId.value = item.id
+  composeContent.value = item.content
+  composePinned.value = item.isTop
+  isCompose.value = true
+}
 
-  const onDelete = (item: GroupNotice) => {
-    dialog.warning({
-      title: t('groupNotice.deleteConfirmTitle'),
-      content: t('groupNotice.deleteConfirmContent'),
-      positiveText: t('groupNotice.delete'),
-      negativeText: t('groupNotice.cancel'),
-      showIcon: false,
-      positiveButtonProps: { type: 'error' },
-      negativeButtonProps: { ghost: false, size: 'small' },
-      onPositiveClick: () => {
-        groupApi.deleteNotice({ noticeId: item.id }).then((res) => {
-          if (res.code === 0) {
-            if (expandedIds.value.has(item.id)) {
-              const next = new Set(expandedIds.value)
-              next.delete(item.id)
-              expandedIds.value = next
-            }
-            fetchNotices()
-            refreshGroupInfo()
-          } else {
-            window.$message.error(res.msg)
-          }
-        })
-      }
-    })
-  }
-
-  const onPublish = () => {
-    const content = composeContent.value.trim()
-    if (!content) {
-      window.$message.error(t('groupNotice.contentRequired'))
-      return
-    }
-    if (publishing.value) return
-
-    const groupId = groupNoticeStore.groupId
-    if (!isEditing.value && !groupId) return
-
-    publishing.value = true
-
-    const request = isEditing.value
-      ? groupApi.updateNotice({
-          noticeId: editingNoticeId.value,
-          content,
-          isTop: composePinned.value
-        })
-      : groupApi.addNotice({
-          groupId,
-          content,
-          isTop: composePinned.value
-        })
-
-    request
-      .then((res) => {
+const onDelete = (item: GroupNotice) => {
+  dialog.warning({
+    title: t('groupNotice.deleteConfirmTitle'),
+    content: t('groupNotice.deleteConfirmContent'),
+    positiveText: t('groupNotice.delete'),
+    negativeText: t('groupNotice.cancel'),
+    showIcon: false,
+    positiveButtonProps: { type: 'error' },
+    negativeButtonProps: { ghost: false, size: 'small' },
+    onPositiveClick: () => {
+      groupApi.deleteNotice({ noticeId: item.id }).then((res) => {
         if (res.code === 0) {
-          closeCompose()
+          if (expandedIds.value.has(item.id)) {
+            const next = new Set(expandedIds.value)
+            next.delete(item.id)
+            expandedIds.value = next
+          }
           fetchNotices()
           refreshGroupInfo()
         } else {
           window.$message.error(res.msg)
         }
       })
-      .finally(() => {
-        publishing.value = false
-      })
-  }
-
-  watch(
-    () => groupNoticeStore.groupId,
-    () => {
-      closeCompose()
-      expandedIds.value = new Set()
-      fetchNotices()
-    },
-    { immediate: true }
-  )
-
-  onMounted(() => {
-    nextTick(() => {
-      ShowCurrentWindow()
-    })
+    }
   })
+}
+
+const onPublish = () => {
+  const content = composeContent.value.trim()
+  if (!content) {
+    window.$message.error(t('groupNotice.contentRequired'))
+    return
+  }
+  if (publishing.value) return
+
+  const groupId = groupNoticeStore.groupId
+  if (!isEditing.value && !groupId) return
+
+  publishing.value = true
+
+  const request = isEditing.value
+    ? groupApi.updateNotice({
+        noticeId: editingNoticeId.value,
+        content,
+        isTop: composePinned.value
+      })
+    : groupApi.addNotice({
+        groupId,
+        content,
+        isTop: composePinned.value
+      })
+
+  request
+    .then((res) => {
+      if (res.code === 0) {
+        closeCompose()
+        fetchNotices()
+        refreshGroupInfo()
+      } else {
+        window.$message.error(res.msg)
+      }
+    })
+    .finally(() => {
+      publishing.value = false
+    })
+}
+
+watch(
+  () => groupNoticeStore.groupId,
+  () => {
+    closeCompose()
+    expandedIds.value = new Set()
+    fetchNotices()
+  },
+  { immediate: true }
+)
+
+onMounted(() => {
+  nextTick(() => {
+    ShowCurrentWindow()
+  })
+})
 </script>
 
 <style scoped lang="scss">

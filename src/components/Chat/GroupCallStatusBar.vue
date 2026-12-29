@@ -45,106 +45,106 @@
 </template>
 
 <script setup lang="ts">
-  import type { UnlistenFn } from '@tauri-apps/api/event'
-  import { listen } from '@tauri-apps/api/event'
-  import { livekitApi } from '@/api'
-  import Avatar from '@/components/Avatar.vue'
-  import { CALL_ROOM_CHANGE_EVENT } from '@/constants/event'
-  import type { CallRoomChangePayload } from '@/services/livekitCall'
-  import { useAvCallStore } from '@/stores/app/avCall'
-  import type { LivekitRoomUser } from '@/types/api/livekit'
-  import { storeToRefs } from 'pinia'
-  import { useI18n } from 'vue-i18n'
+import type { UnlistenFn } from '@tauri-apps/api/event'
+import { listen } from '@tauri-apps/api/event'
+import { livekitApi } from '@/api'
+import Avatar from '@/components/Avatar.vue'
+import { CALL_ROOM_CHANGE_EVENT } from '@/constants/event'
+import type { CallRoomChangePayload } from '@/services/livekitCall'
+import { useAvCallStore } from '@/stores/app/avCall'
+import type { LivekitRoomUser } from '@/types/api/livekit'
+import { storeToRefs } from 'pinia'
+import { useI18n } from 'vue-i18n'
 
-  /** change 后等待后端房间状态落稳再拉列表 */
-  const ROOM_CHANGE_REFRESH_DELAY_MS = 2000
-  const MAX_VISIBLE_AVATARS = 8
+/** change 后等待后端房间状态落稳再拉列表 */
+const ROOM_CHANGE_REFRESH_DELAY_MS = 2000
+const MAX_VISIBLE_AVATARS = 8
 
-  const props = defineProps<{
-    sessionId: string
-    joining?: boolean
-  }>()
+const props = defineProps<{
+  sessionId: string
+  joining?: boolean
+}>()
 
-  const emit = defineEmits<{
-    join: []
-  }>()
+const emit = defineEmits<{
+  join: []
+}>()
 
-  const { t } = useI18n()
-  const avCallStore = useAvCallStore()
-  const { roomChangeSeq, roomChangeSessionId } = storeToRefs(avCallStore)
+const { t } = useI18n()
+const avCallStore = useAvCallStore()
+const { roomChangeSeq, roomChangeSessionId } = storeToRefs(avCallStore)
 
-  const users = ref<LivekitRoomUser[]>([])
-  const expanded = ref(false)
-  let fetchSeq = 0
-  let refreshTimer: ReturnType<typeof setTimeout> | undefined
-  let unlistenRoomChange: UnlistenFn | undefined
+const users = ref<LivekitRoomUser[]>([])
+const expanded = ref(false)
+let fetchSeq = 0
+let refreshTimer: ReturnType<typeof setTimeout> | undefined
+let unlistenRoomChange: UnlistenFn | undefined
 
-  const visibleUsers = computed(() => users.value.slice(0, MAX_VISIBLE_AVATARS))
-  const overflowCount = computed(() => Math.max(0, users.value.length - MAX_VISIBLE_AVATARS))
+const visibleUsers = computed(() => users.value.slice(0, MAX_VISIBLE_AVATARS))
+const overflowCount = computed(() => Math.max(0, users.value.length - MAX_VISIBLE_AVATARS))
 
-  const clearRefreshTimer = () => {
-    if (refreshTimer) {
-      clearTimeout(refreshTimer)
-      refreshTimer = undefined
-    }
+const clearRefreshTimer = () => {
+  if (refreshTimer) {
+    clearTimeout(refreshTimer)
+    refreshTimer = undefined
   }
+}
 
-  const fetchRoomUsers = (sessionId: string) => {
-    const id = sessionId.trim()
-    if (!id) {
+const fetchRoomUsers = (sessionId: string) => {
+  const id = sessionId.trim()
+  if (!id) {
+    users.value = []
+    return
+  }
+  const seq = ++fetchSeq
+  livekitApi.listRoomUsers({ sessionId: id }).then((res) => {
+    if (seq !== fetchSeq) return
+    if (res.code === 0 && Array.isArray(res.data)) {
+      users.value = res.data
+      if (users.value.length === 0) expanded.value = false
+    } else {
       users.value = []
-      return
-    }
-    const seq = ++fetchSeq
-    livekitApi.listRoomUsers({ sessionId: id }).then((res) => {
-      if (seq !== fetchSeq) return
-      if (res.code === 0 && Array.isArray(res.data)) {
-        users.value = res.data
-        if (users.value.length === 0) expanded.value = false
-      } else {
-        users.value = []
-        expanded.value = false
-      }
-    })
-  }
-
-  /** change 触发：延迟合并刷新，避免挂断/邀请后状态未落稳 */
-  const scheduleRoomChangeRefresh = (sessionId: string) => {
-    const id = sessionId.trim()
-    if (!id || id !== props.sessionId.trim()) return
-    clearRefreshTimer()
-    refreshTimer = setTimeout(() => {
-      refreshTimer = undefined
-      fetchRoomUsers(id)
-    }, ROOM_CHANGE_REFRESH_DELAY_MS)
-  }
-
-  watch(
-    () => props.sessionId,
-    (sessionId) => {
       expanded.value = false
-      clearRefreshTimer()
-      fetchRoomUsers(sessionId)
-    },
-    { immediate: true }
-  )
-
-  watch(roomChangeSeq, () => {
-    scheduleRoomChangeRefresh(roomChangeSessionId.value)
+    }
   })
+}
 
-  onMounted(() => {
-    listen<CallRoomChangePayload>(CALL_ROOM_CHANGE_EVENT, (event) => {
-      scheduleRoomChangeRefresh(event.payload?.sessionId || '')
-    }).then((unlisten) => {
-      unlistenRoomChange = unlisten
-    })
-  })
+/** change 触发：延迟合并刷新，避免挂断/邀请后状态未落稳 */
+const scheduleRoomChangeRefresh = (sessionId: string) => {
+  const id = sessionId.trim()
+  if (!id || id !== props.sessionId.trim()) return
+  clearRefreshTimer()
+  refreshTimer = setTimeout(() => {
+    refreshTimer = undefined
+    fetchRoomUsers(id)
+  }, ROOM_CHANGE_REFRESH_DELAY_MS)
+}
 
-  onBeforeUnmount(() => {
+watch(
+  () => props.sessionId,
+  (sessionId) => {
+    expanded.value = false
     clearRefreshTimer()
-    unlistenRoomChange?.()
+    fetchRoomUsers(sessionId)
+  },
+  { immediate: true }
+)
+
+watch(roomChangeSeq, () => {
+  scheduleRoomChangeRefresh(roomChangeSessionId.value)
+})
+
+onMounted(() => {
+  listen<CallRoomChangePayload>(CALL_ROOM_CHANGE_EVENT, (event) => {
+    scheduleRoomChangeRefresh(event.payload?.sessionId || '')
+  }).then((unlisten) => {
+    unlistenRoomChange = unlisten
   })
+})
+
+onBeforeUnmount(() => {
+  clearRefreshTimer()
+  unlistenRoomChange?.()
+})
 </script>
 
 <style scoped lang="scss">

@@ -3,21 +3,21 @@
 </template>
 
 <script setup lang="ts">
-  const props = withDefaults(
-    defineProps<{
-      url?: string
-      size?: number
-    }>(),
-    {
-      url: '',
-      size: 14
-    }
-  )
+const props = withDefaults(
+  defineProps<{
+    url?: string
+    size?: number
+  }>(),
+  {
+    url: '',
+    size: 14
+  }
+)
 
-  const iconStyle = computed(() => ({
-    width: `${props.size}px`,
-    height: `${props.size}px`
-  }))
+const iconStyle = computed(() => ({
+  width: `${props.size}px`,
+  height: `${props.size}px`
+}))
 </script>
 
 <style scoped lang="scss">

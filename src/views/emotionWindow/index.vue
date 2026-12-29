@@ -33,32 +33,32 @@
 </template>
 
 <script setup lang="ts">
-  import { userApi } from '@/api'
-  import { useEmotionCache } from '@/composables/useEmotionCache'
-  import { useUserStore } from '@/stores/user/user'
-  import { closeCurrentWindow, ShowCurrentWindow } from '@/utils/desktop/window'
+import { userApi } from '@/api'
+import { useEmotionCache } from '@/composables/useEmotionCache'
+import { useUserStore } from '@/stores/user/user'
+import { closeCurrentWindow, ShowCurrentWindow } from '@/utils/desktop/window'
 
-  const { cachedEmotions: emotionList, loadEmotions } = useEmotionCache()
-  const userStore = useUserStore()
-  const activeEmotionId = ref<string>(userStore.userInfo.emotionId)
+const { cachedEmotions: emotionList, loadEmotions } = useEmotionCache()
+const userStore = useUserStore()
+const activeEmotionId = ref<string>(userStore.userInfo.emotionId)
 
-  const onSelectEmotion = (emotionId: string, emotionName: string, emotionUrl: string) => {
-    userApi.userEmotionSet(emotionId).then((res) => {
-      if (res.code === 0) {
-        activeEmotionId.value = emotionId
-        userStore.setUserEmotion(emotionId, emotionName, emotionUrl)
-      } else {
-        window.$message.error(res.msg)
-      }
-    })
-  }
-
-  onMounted(() => {
-    loadEmotions()
-    nextTick(() => {
-      ShowCurrentWindow()
-    })
+const onSelectEmotion = (emotionId: string, emotionName: string, emotionUrl: string) => {
+  userApi.userEmotionSet(emotionId).then((res) => {
+    if (res.code === 0) {
+      activeEmotionId.value = emotionId
+      userStore.setUserEmotion(emotionId, emotionName, emotionUrl)
+    } else {
+      window.$message.error(res.msg)
+    }
   })
+}
+
+onMounted(() => {
+  loadEmotions()
+  nextTick(() => {
+    ShowCurrentWindow()
+  })
+})
 </script>
 
 <style scoped lang="scss">

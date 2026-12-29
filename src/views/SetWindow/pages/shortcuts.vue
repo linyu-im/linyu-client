@@ -59,67 +59,67 @@
 </template>
 
 <script setup lang="ts">
-  import { useI18n } from 'vue-i18n'
-  import { useAppSettingsStore, type ShortcutKey } from '@/stores/app/appSettings'
-  import SettingCard from '@/components/Set/SettingCard.vue'
-  import SettingRow from '@/components/Set/SettingRow.vue'
-  import ShortcutInput from '@/components/Set/ShortcutInput.vue'
-  import { findShortcutConflict, getShortcutActionLabel, type ShortcutBindingKey } from '@/utils/desktop/shortcuts'
-  import { useShortcutConflictStore } from '@/stores/app/shortcutConflict'
+import { useI18n } from 'vue-i18n'
+import { useAppSettingsStore, type ShortcutKey } from '@/stores/app/appSettings'
+import SettingCard from '@/components/Set/SettingCard.vue'
+import SettingRow from '@/components/Set/SettingRow.vue'
+import ShortcutInput from '@/components/Set/ShortcutInput.vue'
+import { findShortcutConflict, getShortcutActionLabel, type ShortcutBindingKey } from '@/utils/desktop/shortcuts'
+import { useShortcutConflictStore } from '@/stores/app/shortcutConflict'
 
-  const { t } = useI18n()
-  const appSettings = useAppSettingsStore()
-  const shortcutConflict = useShortcutConflictStore()
+const { t } = useI18n()
+const appSettings = useAppSettingsStore()
+const shortcutConflict = useShortcutConflictStore()
 
-  const BINDING_KEYS: ShortcutBindingKey[] = ['sendVoice', 'openUnread', 'screenshot', 'lock', 'toggleWindow']
+const BINDING_KEYS: ShortcutBindingKey[] = ['sendVoice', 'openUnread', 'screenshot', 'lock', 'toggleWindow']
 
-  const errors = reactive<Partial<Record<ShortcutBindingKey, string>>>({})
+const errors = reactive<Partial<Record<ShortcutBindingKey, string>>>({})
 
-  const sendMessageOptions = computed(() => [
-    { label: 'Enter', value: 'Enter' },
-    { label: 'Ctrl + Enter', value: 'Ctrl+Enter' }
-  ])
+const sendMessageOptions = computed(() => [
+  { label: 'Enter', value: 'Enter' },
+  { label: 'Ctrl + Enter', value: 'Ctrl+Enter' }
+])
 
-  const clearError = (key: ShortcutBindingKey) => {
-    delete errors[key]
+const clearError = (key: ShortcutBindingKey) => {
+  delete errors[key]
+}
+
+const onSetShortcut = (key: ShortcutKey, value: string) => {
+  if (key === 'sendMessage') {
+    appSettings.setShortcut(key, value)
+    return
   }
 
-  const onSetShortcut = (key: ShortcutKey, value: string) => {
-    if (key === 'sendMessage') {
-      appSettings.setShortcut(key, value)
-      return
-    }
-
-    const bindingKey = key as ShortcutBindingKey
-    if (!value) {
-      clearError(bindingKey)
-      appSettings.setShortcut(key, value)
-      return
-    }
-
-    const conflict = findShortcutConflict(bindingKey, value, {
-      sendVoice: appSettings.shortcuts.sendVoice,
-      openUnread: appSettings.shortcuts.openUnread,
-      screenshot: appSettings.shortcuts.screenshot,
-      lock: appSettings.shortcuts.lock,
-      toggleWindow: appSettings.shortcuts.toggleWindow
-    })
-
-    if (conflict) {
-      errors[bindingKey] = t('settings.shortcuts.conflict', {
-        name: getShortcutActionLabel(conflict)
-      })
-      return
-    }
-
+  const bindingKey = key as ShortcutBindingKey
+  if (!value) {
     clearError(bindingKey)
     appSettings.setShortcut(key, value)
+    return
   }
 
-  const onReset = () => {
-    BINDING_KEYS.forEach(clearError)
-    appSettings.resetShortcuts()
+  const conflict = findShortcutConflict(bindingKey, value, {
+    sendVoice: appSettings.shortcuts.sendVoice,
+    openUnread: appSettings.shortcuts.openUnread,
+    screenshot: appSettings.shortcuts.screenshot,
+    lock: appSettings.shortcuts.lock,
+    toggleWindow: appSettings.shortcuts.toggleWindow
+  })
+
+  if (conflict) {
+    errors[bindingKey] = t('settings.shortcuts.conflict', {
+      name: getShortcutActionLabel(conflict)
+    })
+    return
   }
+
+  clearError(bindingKey)
+  appSettings.setShortcut(key, value)
+}
+
+const onReset = () => {
+  BINDING_KEYS.forEach(clearError)
+  appSettings.resetShortcuts()
+}
 </script>
 
 <style scoped lang="scss">

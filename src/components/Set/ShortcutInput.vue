@@ -37,82 +37,82 @@
 </template>
 
 <script setup lang="ts">
-  import { useI18n } from 'vue-i18n'
-  import { formatShortcutFromEvent } from '@/utils/desktop/shortcuts'
+import { useI18n } from 'vue-i18n'
+import { formatShortcutFromEvent } from '@/utils/desktop/shortcuts'
 
-  const props = withDefaults(
-    defineProps<{
-      modelValue?: string
-      placeholder?: string
-      error?: string
-      conflict?: boolean
-    }>(),
-    {
-      modelValue: '',
-      placeholder: '',
-      error: '',
-      conflict: false
-    }
-  )
-
-  const emit = defineEmits<{
-    'update:modelValue': [value: string]
-  }>()
-
-  const { t } = useI18n()
-  const capturing = ref(false)
-
-  const fieldPlaceholder = computed(() => {
-    if (capturing.value) return t('settings.shortcuts.pressKeys')
-    return props.placeholder || t('settings.shortcuts.clickToSet')
-  })
-
-  const displayValue = computed(() => (capturing.value ? '' : props.modelValue))
-
-  const stopCapture = () => {
-    if (!capturing.value) return
-    capturing.value = false
-    window.removeEventListener('keydown', onKeyDown, true)
+const props = withDefaults(
+  defineProps<{
+    modelValue?: string
+    placeholder?: string
+    error?: string
+    conflict?: boolean
+  }>(),
+  {
+    modelValue: '',
+    placeholder: '',
+    error: '',
+    conflict: false
   }
+)
 
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (!capturing.value) return
-    event.preventDefault()
-    event.stopPropagation()
+const emit = defineEmits<{
+  'update:modelValue': [value: string]
+}>()
 
-    if (event.key === 'Escape') {
-      stopCapture()
-      return
-    }
+const { t } = useI18n()
+const capturing = ref(false)
 
-    const shortcut = formatShortcutFromEvent(event)
-    if (!shortcut) return
+const fieldPlaceholder = computed(() => {
+  if (capturing.value) return t('settings.shortcuts.pressKeys')
+  return props.placeholder || t('settings.shortcuts.clickToSet')
+})
 
+const displayValue = computed(() => (capturing.value ? '' : props.modelValue))
+
+const stopCapture = () => {
+  if (!capturing.value) return
+  capturing.value = false
+  window.removeEventListener('keydown', onKeyDown, true)
+}
+
+const onKeyDown = (event: KeyboardEvent) => {
+  if (!capturing.value) return
+  event.preventDefault()
+  event.stopPropagation()
+
+  if (event.key === 'Escape') {
     stopCapture()
-    emit('update:modelValue', shortcut)
+    return
   }
 
-  const onCapture = () => {
-    if (capturing.value) return
-    capturing.value = true
-    window.addEventListener('keydown', onKeyDown, true)
-  }
+  const shortcut = formatShortcutFromEvent(event)
+  if (!shortcut) return
 
-  const onBlur = () => {
-    // 延迟，避免点清除时立刻结束录入
-    setTimeout(() => {
-      stopCapture()
-    }, 120)
-  }
+  stopCapture()
+  emit('update:modelValue', shortcut)
+}
 
-  const onClear = () => {
+const onCapture = () => {
+  if (capturing.value) return
+  capturing.value = true
+  window.addEventListener('keydown', onKeyDown, true)
+}
+
+const onBlur = () => {
+  // 延迟，避免点清除时立刻结束录入
+  setTimeout(() => {
     stopCapture()
-    emit('update:modelValue', '')
-  }
+  }, 120)
+}
 
-  onUnmounted(() => {
-    stopCapture()
-  })
+const onClear = () => {
+  stopCapture()
+  emit('update:modelValue', '')
+}
+
+onUnmounted(() => {
+  stopCapture()
+})
 </script>
 
 <style scoped lang="scss">

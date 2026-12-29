@@ -101,72 +101,72 @@
 </template>
 
 <script setup lang="ts">
-  import { onMounted, ref } from 'vue'
-  import { useI18n } from 'vue-i18n'
-  import Avatar from '@/components/Avatar.vue'
-  import { useUserStore } from '@/stores/user/user'
-  import { useAppSettingsStore } from '@/stores/app/appSettings'
-  import { returnToLogin } from '@/utils/auth/returnToLogin'
-  import { resolveMessageStorageRoot } from '@/utils/message/messageFileSave'
-  import SettingCard from '@/components/Set/SettingCard.vue'
-  import SettingRow from '@/components/Set/SettingRow.vue'
+import { onMounted, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+import Avatar from '@/components/Avatar.vue'
+import { useUserStore } from '@/stores/user/user'
+import { useAppSettingsStore } from '@/stores/app/appSettings'
+import { returnToLogin } from '@/utils/auth/returnToLogin'
+import { resolveMessageStorageRoot } from '@/utils/message/messageFileSave'
+import SettingCard from '@/components/Set/SettingCard.vue'
+import SettingRow from '@/components/Set/SettingRow.vue'
 
-  type DevicePlatform = 'android' | 'ios' | 'windows' | 'macos'
-  type DeviceType = 'mobile' | 'desktop'
+type DevicePlatform = 'android' | 'ios' | 'windows' | 'macos'
+type DeviceType = 'mobile' | 'desktop'
 
-  interface LoggedDevice {
-    id: string
-    name: string
-    platform: DevicePlatform
-    type: DeviceType
-    isCurrent?: boolean
-  }
+interface LoggedDevice {
+  id: string
+  name: string
+  platform: DevicePlatform
+  type: DeviceType
+  isCurrent?: boolean
+}
 
-  const { t } = useI18n()
-  const userStore = useUserStore()
-  const appSettings = useAppSettingsStore()
+const { t } = useI18n()
+const userStore = useUserStore()
+const appSettings = useAppSettingsStore()
 
-  const storagePath = ref('')
+const storagePath = ref('')
 
-  onMounted(() => {
-    resolveMessageStorageRoot(appSettings.storage.path).then((path) => {
-      storagePath.value = path
-    })
+onMounted(() => {
+  resolveMessageStorageRoot(appSettings.storage.path).then((path) => {
+    storagePath.value = path
   })
+})
 
-  const devices = ref<LoggedDevice[]>([
-    { id: 'mobile-1', name: 'BKQ-AN80', platform: 'android', type: 'mobile' },
-    { id: 'desktop-1', name: 'Windows PC', platform: 'windows', type: 'desktop', isCurrent: true }
-  ])
+const devices = ref<LoggedDevice[]>([
+  { id: 'mobile-1', name: 'BKQ-AN80', platform: 'android', type: 'mobile' },
+  { id: 'desktop-1', name: 'Windows PC', platform: 'windows', type: 'desktop', isCurrent: true }
+])
 
-  const currentMobileDevice = computed(() => devices.value.find((d) => d.isCurrent && d.type === 'mobile'))
-  const currentDesktopDevice = computed(() => devices.value.find((d) => d.isCurrent && d.type === 'desktop'))
-  const hasMobileDevices = computed(() => devices.value.some((d) => d.type === 'mobile'))
-  const hasDesktopDevices = computed(() => devices.value.some((d) => d.type === 'desktop'))
-  const mobileDevices = computed(() => devices.value.filter((d) => d.type === 'mobile' && !d.isCurrent))
-  const otherDesktopDevices = computed(() => devices.value.filter((d) => d.type === 'desktop' && !d.isCurrent))
+const currentMobileDevice = computed(() => devices.value.find((d) => d.isCurrent && d.type === 'mobile'))
+const currentDesktopDevice = computed(() => devices.value.find((d) => d.isCurrent && d.type === 'desktop'))
+const hasMobileDevices = computed(() => devices.value.some((d) => d.type === 'mobile'))
+const hasDesktopDevices = computed(() => devices.value.some((d) => d.type === 'desktop'))
+const mobileDevices = computed(() => devices.value.filter((d) => d.type === 'mobile' && !d.isCurrent))
+const otherDesktopDevices = computed(() => devices.value.filter((d) => d.type === 'desktop' && !d.isCurrent))
 
-  const platformLabelKeys: Record<DevicePlatform, string> = {
-    android: 'settings.account.platformAndroid',
-    ios: 'settings.account.platformIos',
-    windows: 'settings.account.platformWindows',
-    macos: 'settings.account.platformMacos'
-  }
+const platformLabelKeys: Record<DevicePlatform, string> = {
+  android: 'settings.account.platformAndroid',
+  ios: 'settings.account.platformIos',
+  windows: 'settings.account.platformWindows',
+  macos: 'settings.account.platformMacos'
+}
 
-  const getPlatformLabel = (platform: DevicePlatform) => t(platformLabelKeys[platform])
+const getPlatformLabel = (platform: DevicePlatform) => t(platformLabelKeys[platform])
 
-  const onTodo = () => {
-    window.$message?.info(t('settings.todo'))
-  }
+const onTodo = () => {
+  window.$message?.info(t('settings.todo'))
+}
 
-  const onDeviceLogout = (deviceId: string) => {
-    devices.value = devices.value.filter((d) => d.id !== deviceId)
-    window.$message?.success(t('settings.account.deviceLogoutSuccess'))
-  }
+const onDeviceLogout = (deviceId: string) => {
+  devices.value = devices.value.filter((d) => d.id !== deviceId)
+  window.$message?.success(t('settings.account.deviceLogoutSuccess'))
+}
 
-  const onLogout = () => {
-    void returnToLogin({ reason: 'logout' })
-  }
+const onLogout = () => {
+  void returnToLogin({ reason: 'logout' })
+}
 </script>
 
 <style scoped lang="scss">

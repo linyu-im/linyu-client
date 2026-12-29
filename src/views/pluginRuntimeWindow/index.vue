@@ -7,24 +7,24 @@
 </template>
 
 <script setup lang="ts">
-  defineOptions({ name: 'pluginRuntimeWindow' })
-  import { PluginHost } from '@/plugins/runtime/host'
-  import { usePluginStore } from '@/stores/app/plugin'
-  import { useI18n } from 'vue-i18n'
+defineOptions({ name: 'pluginRuntimeWindow' })
+import { PluginHost } from '@/plugins/runtime/host'
+import { usePluginStore } from '@/stores/app/plugin'
+import { useI18n } from 'vue-i18n'
 
-  const { t } = useI18n()
-  const pluginStore = usePluginStore()
-  const pluginHost = new PluginHost()
-  const activePluginCount = computed(() => pluginStore.installedPlugins.filter((item) => item.enabled).length)
+const { t } = useI18n()
+const pluginStore = usePluginStore()
+const pluginHost = new PluginHost()
+const activePluginCount = computed(() => pluginStore.installedPlugins.filter((item) => item.enabled).length)
 
-  onMounted(() => {
-    pluginStore.refresh().catch((error) => console.error('[plugin-runtime] registry load failed', error))
-    pluginHost.initialize().catch((error) => console.error('[plugin-runtime] host initialization failed', error))
-  })
+onMounted(() => {
+  pluginStore.refresh().catch((error) => console.error('[plugin-runtime] registry load failed', error))
+  pluginHost.initialize().catch((error) => console.error('[plugin-runtime] host initialization failed', error))
+})
 
-  onUnmounted(() => {
-    pluginHost.destroy()
-  })
+onUnmounted(() => {
+  pluginHost.destroy()
+})
 </script>
 
 <style scoped lang="scss">

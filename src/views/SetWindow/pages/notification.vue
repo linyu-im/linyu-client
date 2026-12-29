@@ -50,20 +50,20 @@
 </template>
 
 <script setup lang="ts">
-  import { useI18n } from 'vue-i18n'
-  import { useAppSettingsStore, type NotificationBadgeSlot } from '@/stores/app/appSettings'
-  import SettingCard from '@/components/Set/SettingCard.vue'
-  import SettingRow from '@/components/Set/SettingRow.vue'
+import { useI18n } from 'vue-i18n'
+import { useAppSettingsStore, type NotificationBadgeSlot } from '@/stores/app/appSettings'
+import SettingCard from '@/components/Set/SettingCard.vue'
+import SettingRow from '@/components/Set/SettingRow.vue'
 
-  const { t } = useI18n()
-  const appSettings = useAppSettingsStore()
+const { t } = useI18n()
+const appSettings = useAppSettingsStore()
 
-  const badgeOptions: Array<{ slot: NotificationBadgeSlot; labelKey: string; icon: string }> = [
-    { slot: 'moment', labelKey: 'settings.notification.badgeMoment', icon: '#moment' },
-    { slot: 'ai', labelKey: 'settings.notification.badgeAi', icon: '#ai' },
-    { slot: 'drive', labelKey: 'settings.notification.badgeDrive', icon: '#drive' },
-    { slot: 'application', labelKey: 'settings.notification.badgeApplication', icon: '#application' }
-  ]
+const badgeOptions: Array<{ slot: NotificationBadgeSlot; labelKey: string; icon: string }> = [
+  { slot: 'moment', labelKey: 'settings.notification.badgeMoment', icon: '#moment' },
+  { slot: 'ai', labelKey: 'settings.notification.badgeAi', icon: '#ai' },
+  { slot: 'drive', labelKey: 'settings.notification.badgeDrive', icon: '#drive' },
+  { slot: 'application', labelKey: 'settings.notification.badgeApplication', icon: '#application' }
+]
 </script>
 
 <style scoped lang="scss">

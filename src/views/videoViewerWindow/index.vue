@@ -88,212 +88,212 @@
 </template>
 
 <script setup lang="ts">
-  import { save } from '@tauri-apps/plugin-dialog'
-  import { writeFile } from '@tauri-apps/plugin-fs'
-  import { useI18n } from 'vue-i18n'
-  import { useVideoViewerStore } from '@/stores/viewer/videoViewer'
-  import {
-    hideCurrentWindow,
-    minimizeCurrentWindow,
-    restoreOrMaximizeCurrentWindow,
-    ShowCurrentWindow
-  } from '@/utils/desktop/window'
+import { save } from '@tauri-apps/plugin-dialog'
+import { writeFile } from '@tauri-apps/plugin-fs'
+import { useI18n } from 'vue-i18n'
+import { useVideoViewerStore } from '@/stores/viewer/videoViewer'
+import {
+  hideCurrentWindow,
+  minimizeCurrentWindow,
+  restoreOrMaximizeCurrentWindow,
+  ShowCurrentWindow
+} from '@/utils/desktop/window'
 
-  const { t } = useI18n()
-  const videoViewerStore = useVideoViewerStore()
-  const isMaximized = ref(false)
+const { t } = useI18n()
+const videoViewerStore = useVideoViewerStore()
+const isMaximized = ref(false)
 
-  const SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5, 2]
+const SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5, 2]
 
-  const videoRef = ref<HTMLVideoElement | null>(null)
-  const isPlaying = ref(false)
-  const isSeeking = ref(false)
-  const saving = ref(false)
-  const currentTime = ref(0)
-  const duration = ref(0)
-  const progress = ref(0)
-  const playbackRate = ref(1)
-  const autoPlayAttempted = ref(false)
+const videoRef = ref<HTMLVideoElement | null>(null)
+const isPlaying = ref(false)
+const isSeeking = ref(false)
+const saving = ref(false)
+const currentTime = ref(0)
+const duration = ref(0)
+const progress = ref(0)
+const playbackRate = ref(1)
+const autoPlayAttempted = ref(false)
 
-  const currentVideo = computed(() => videoViewerStore.videos[videoViewerStore.currentIndex])
+const currentVideo = computed(() => videoViewerStore.videos[videoViewerStore.currentIndex])
 
-  const speedOptions = computed(() =>
-    SPEED_OPTIONS.map((speed) => ({
-      key: String(speed),
-      label: () => t('videoViewer.speedValue', { speed })
-    }))
-  )
+const speedOptions = computed(() =>
+  SPEED_OPTIONS.map((speed) => ({
+    key: String(speed),
+    label: () => t('videoViewer.speedValue', { speed })
+  }))
+)
 
-  const formatTime = (seconds: number) => {
-    if (!Number.isFinite(seconds) || seconds < 0) return '00:00'
-    const total = Math.floor(seconds)
-    const mins = Math.floor(total / 60)
-    const secs = total % 60
-    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
-  }
+const formatTime = (seconds: number) => {
+  if (!Number.isFinite(seconds) || seconds < 0) return '00:00'
+  const total = Math.floor(seconds)
+  const mins = Math.floor(total / 60)
+  const secs = total % 60
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
+}
 
-  const syncProgress = () => {
-    const video = videoRef.value
-    if (!video || !video.duration || isSeeking.value) return
-    currentTime.value = video.currentTime
-    progress.value = (video.currentTime / video.duration) * 100
-  }
+const syncProgress = () => {
+  const video = videoRef.value
+  if (!video || !video.duration || isSeeking.value) return
+  currentTime.value = video.currentTime
+  progress.value = (video.currentTime / video.duration) * 100
+}
 
-  const onTimeUpdate = () => {
-    syncProgress()
-  }
+const onTimeUpdate = () => {
+  syncProgress()
+}
 
-  const onLoadedMetadata = () => {
-    const video = videoRef.value
-    if (!video) return
-    duration.value = Number.isFinite(video.duration) ? video.duration : 0
-    video.playbackRate = playbackRate.value
-    syncProgress()
-  }
+const onLoadedMetadata = () => {
+  const video = videoRef.value
+  if (!video) return
+  duration.value = Number.isFinite(video.duration) ? video.duration : 0
+  video.playbackRate = playbackRate.value
+  syncProgress()
+}
 
-  const tryAutoPlay = () => {
-    if (autoPlayAttempted.value) return
-    autoPlayAttempted.value = true
-    const video = videoRef.value
-    if (!video) return
+const tryAutoPlay = () => {
+  if (autoPlayAttempted.value) return
+  autoPlayAttempted.value = true
+  const video = videoRef.value
+  if (!video) return
+  video.play().catch(() => {
+    isPlaying.value = false
+  })
+}
+
+const togglePlay = () => {
+  const video = videoRef.value
+  if (!video) return
+  if (video.paused) {
     video.play().catch(() => {
       isPlaying.value = false
     })
+    return
   }
+  video.pause()
+}
 
-  const togglePlay = () => {
-    const video = videoRef.value
-    if (!video) return
-    if (video.paused) {
-      video.play().catch(() => {
-        isPlaying.value = false
+const onEnded = () => {
+  isPlaying.value = false
+  currentTime.value = duration.value
+  progress.value = 100
+}
+
+const onProgressUpdate = (value: number) => {
+  const video = videoRef.value
+  if (!video || !video.duration) return
+  isSeeking.value = true
+  const nextTime = (value / 100) * video.duration
+  video.currentTime = nextTime
+  currentTime.value = nextTime
+}
+
+const onSeekEnd = () => {
+  isSeeking.value = false
+  syncProgress()
+}
+
+const onWindowMouseUp = () => {
+  if (!isSeeking.value) return
+  isSeeking.value = false
+  syncProgress()
+}
+
+const onSpeedSelect = (key: string) => {
+  const rate = Number(key)
+  if (!Number.isFinite(rate)) return
+  playbackRate.value = rate
+  if (videoRef.value) {
+    videoRef.value.playbackRate = rate
+  }
+}
+
+const getDefaultFileName = (name: string, url: string) => {
+  if (name) return name
+  const urlPath = url.split('?')[0]
+  const fileName = urlPath.split('/').pop()
+  return fileName || 'video.mp4'
+}
+
+const onDownload = () => {
+  const video = currentVideo.value
+  if (!video || saving.value) return
+
+  const defaultName = getDefaultFileName(video.name, video.url)
+
+  save({
+    defaultPath: defaultName,
+    filters: [
+      {
+        name: 'Video',
+        extensions: ['mp4', 'webm', 'mov', 'avi', 'mkv', 'm4v']
+      }
+    ]
+  }).then((filePath) => {
+    if (!filePath) return
+
+    saving.value = true
+    fetch(video.url)
+      .then((response) => response.arrayBuffer())
+      .then((buffer) => writeFile(filePath, new Uint8Array(buffer)))
+      .then(() => {
+        window.$message.success(t('videoViewer.saveSuccess'))
       })
-      return
-    }
-    video.pause()
-  }
-
-  const onEnded = () => {
-    isPlaying.value = false
-    currentTime.value = duration.value
-    progress.value = 100
-  }
-
-  const onProgressUpdate = (value: number) => {
-    const video = videoRef.value
-    if (!video || !video.duration) return
-    isSeeking.value = true
-    const nextTime = (value / 100) * video.duration
-    video.currentTime = nextTime
-    currentTime.value = nextTime
-  }
-
-  const onSeekEnd = () => {
-    isSeeking.value = false
-    syncProgress()
-  }
-
-  const onWindowMouseUp = () => {
-    if (!isSeeking.value) return
-    isSeeking.value = false
-    syncProgress()
-  }
-
-  const onSpeedSelect = (key: string) => {
-    const rate = Number(key)
-    if (!Number.isFinite(rate)) return
-    playbackRate.value = rate
-    if (videoRef.value) {
-      videoRef.value.playbackRate = rate
-    }
-  }
-
-  const getDefaultFileName = (name: string, url: string) => {
-    if (name) return name
-    const urlPath = url.split('?')[0]
-    const fileName = urlPath.split('/').pop()
-    return fileName || 'video.mp4'
-  }
-
-  const onDownload = () => {
-    const video = currentVideo.value
-    if (!video || saving.value) return
-
-    const defaultName = getDefaultFileName(video.name, video.url)
-
-    save({
-      defaultPath: defaultName,
-      filters: [
-        {
-          name: 'Video',
-          extensions: ['mp4', 'webm', 'mov', 'avi', 'mkv', 'm4v']
-        }
-      ]
-    }).then((filePath) => {
-      if (!filePath) return
-
-      saving.value = true
-      fetch(video.url)
-        .then((response) => response.arrayBuffer())
-        .then((buffer) => writeFile(filePath, new Uint8Array(buffer)))
-        .then(() => {
-          window.$message.success(t('videoViewer.saveSuccess'))
-        })
-        .catch(() => {
-          window.$message.error(t('videoViewer.saveFailed'))
-        })
-        .finally(() => {
-          saving.value = false
-        })
-    })
-  }
-
-  const resetPlayback = () => {
-    autoPlayAttempted.value = false
-    isPlaying.value = false
-    isSeeking.value = false
-    currentTime.value = 0
-    duration.value = 0
-    progress.value = 0
-    playbackRate.value = 1
-  }
-
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key === 'Escape') {
-      hideCurrentWindow()
-      return
-    }
-
-    if (event.key === ' ' || event.code === 'Space') {
-      event.preventDefault()
-      togglePlay()
-    }
-  }
-
-  watch(
-    () => currentVideo.value?.url,
-    () => {
-      resetPlayback()
-      nextTick(() => {
-        videoRef.value?.load()
+      .catch(() => {
+        window.$message.error(t('videoViewer.saveFailed'))
       })
-    },
-    { immediate: true }
-  )
+      .finally(() => {
+        saving.value = false
+      })
+  })
+}
 
-  onMounted(() => {
-    window.addEventListener('keydown', onKeyDown)
-    window.addEventListener('mouseup', onWindowMouseUp)
+const resetPlayback = () => {
+  autoPlayAttempted.value = false
+  isPlaying.value = false
+  isSeeking.value = false
+  currentTime.value = 0
+  duration.value = 0
+  progress.value = 0
+  playbackRate.value = 1
+}
+
+const onKeyDown = (event: KeyboardEvent) => {
+  if (event.key === 'Escape') {
+    hideCurrentWindow()
+    return
+  }
+
+  if (event.key === ' ' || event.code === 'Space') {
+    event.preventDefault()
+    togglePlay()
+  }
+}
+
+watch(
+  () => currentVideo.value?.url,
+  () => {
+    resetPlayback()
     nextTick(() => {
-      ShowCurrentWindow()
+      videoRef.value?.load()
     })
-  })
+  },
+  { immediate: true }
+)
 
-  onUnmounted(() => {
-    window.removeEventListener('keydown', onKeyDown)
-    window.removeEventListener('mouseup', onWindowMouseUp)
-    videoRef.value?.pause()
+onMounted(() => {
+  window.addEventListener('keydown', onKeyDown)
+  window.addEventListener('mouseup', onWindowMouseUp)
+  nextTick(() => {
+    ShowCurrentWindow()
   })
+})
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', onKeyDown)
+  window.removeEventListener('mouseup', onWindowMouseUp)
+  videoRef.value?.pause()
+})
 </script>
 
 <style scoped lang="scss">

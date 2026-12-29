@@ -41,58 +41,58 @@
 </template>
 
 <script setup lang="ts">
-  import { noticeApi } from '@/api'
-  import Name from '@/components/Name.vue'
-  import { GroupNoticeExtraStatus } from '@/constants/notice'
-  import type { Notice } from '@/types/api/notice'
-  import { formatTime } from '@/utils/common/time'
-  import { useI18n } from 'vue-i18n'
+import { noticeApi } from '@/api'
+import Name from '@/components/Name.vue'
+import { GroupNoticeExtraStatus } from '@/constants/notice'
+import type { Notice } from '@/types/api/notice'
+import { formatTime } from '@/utils/common/time'
+import { useI18n } from 'vue-i18n'
 
-  const { t } = useI18n()
+const { t } = useI18n()
 
-  const loading = ref(false)
-  const list = ref<Notice[]>([])
+const loading = ref(false)
+const list = ref<Notice[]>([])
 
-  const isLeaveNotice = (item: Notice) => item.extra.status === GroupNoticeExtraStatus.Leave
+const isLeaveNotice = (item: Notice) => item.extra.status === GroupNoticeExtraStatus.Leave
 
-  const getNoticeMessage = (item: Notice) => {
-    switch (item.extra.status) {
-      case GroupNoticeExtraStatus.Dissolve:
-        return t('contacts.views.groupNotice.message.dissolve')
-      case GroupNoticeExtraStatus.Remove:
-        return t('contacts.views.groupNotice.message.remove')
-      default:
-        return t('contacts.views.groupNotice.message.unknown')
-    }
+const getNoticeMessage = (item: Notice) => {
+  switch (item.extra.status) {
+    case GroupNoticeExtraStatus.Dissolve:
+      return t('contacts.views.groupNotice.message.dissolve')
+    case GroupNoticeExtraStatus.Remove:
+      return t('contacts.views.groupNotice.message.remove')
+    default:
+      return t('contacts.views.groupNotice.message.unknown')
   }
+}
 
-  const fetchList = () => {
-    if (loading.value) return
-    loading.value = true
-    noticeApi
-      .listGroup()
-      .then((res) => {
-        if (res.code === 0 && res.data) {
-          list.value = [...res.data].sort(
-            (a, b) =>
-              new Date(b.createdAt.replace(/-/g, '/')).getTime() - new Date(a.createdAt.replace(/-/g, '/')).getTime()
-          )
-        } else {
-          window.$message.error(res.msg)
-        }
-      })
-      .finally(() => {
-        loading.value = false
-      })
-  }
+const fetchList = () => {
+  if (loading.value) return
+  loading.value = true
+  noticeApi
+    .listGroup()
+    .then((res) => {
+      if (res.code === 0 && res.data) {
+        list.value = [...res.data].sort(
+          (a, b) =>
+            new Date(b.createdAt.replace(/-/g, '/')).getTime() - new Date(a.createdAt.replace(/-/g, '/')).getTime()
+        )
+      } else {
+        window.$message.error(res.msg)
+      }
+    })
+    .finally(() => {
+      loading.value = false
+    })
+}
 
-  onMounted(() => {
-    fetchList()
-  })
+onMounted(() => {
+  fetchList()
+})
 
-  onActivated(() => {
-    fetchList()
-  })
+onActivated(() => {
+  fetchList()
+})
 </script>
 
 <style scoped lang="scss">

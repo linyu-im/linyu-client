@@ -35,95 +35,95 @@
 </template>
 
 <script setup lang="ts">
-  import '@/components/Set/settingsSelect.scss'
-  import { computed, markRaw, ref } from 'vue'
-  import { useRoute } from 'vue-router'
-  import { listen, type UnlistenFn } from '@tauri-apps/api/event'
-  import type { GlobalThemeOverrides } from 'naive-ui'
-  import { useI18n } from 'vue-i18n'
-  import SvgIconButton from '@/components/SvgIconButton.vue'
-  import { SETTINGS_NAVIGATE_EVENT } from '@/constants/event'
-  import { useShortcutConflictStore } from '@/stores/app/shortcutConflict'
-  import { closeCurrentWindow, minimizeCurrentWindow, ShowCurrentWindow } from '@/utils/desktop/window'
-  import AccountPage from './pages/account.vue'
-  import GeneralPage from './pages/general.vue'
-  import ShortcutsPage from './pages/shortcuts.vue'
-  import NotificationPage from './pages/notification.vue'
-  import PluginsPage from './pages/plugins.vue'
-  import AboutPage from './pages/about.vue'
-  import WorkAssistantPage from './pages/work-assistant.vue'
+import '@/components/Set/settingsSelect.scss'
+import { computed, markRaw, ref } from 'vue'
+import { useRoute } from 'vue-router'
+import { listen, type UnlistenFn } from '@tauri-apps/api/event'
+import type { GlobalThemeOverrides } from 'naive-ui'
+import { useI18n } from 'vue-i18n'
+import SvgIconButton from '@/components/SvgIconButton.vue'
+import { SETTINGS_NAVIGATE_EVENT } from '@/constants/event'
+import { useShortcutConflictStore } from '@/stores/app/shortcutConflict'
+import { closeCurrentWindow, minimizeCurrentWindow, ShowCurrentWindow } from '@/utils/desktop/window'
+import AccountPage from './pages/account.vue'
+import GeneralPage from './pages/general.vue'
+import ShortcutsPage from './pages/shortcuts.vue'
+import NotificationPage from './pages/notification.vue'
+import PluginsPage from './pages/plugins.vue'
+import AboutPage from './pages/about.vue'
+import WorkAssistantPage from './pages/work-assistant.vue'
 
-  type SettingsMenuKey = 'account' | 'general' | 'shortcuts' | 'notification' | 'work' | 'plugins' | 'about'
+type SettingsMenuKey = 'account' | 'general' | 'shortcuts' | 'notification' | 'work' | 'plugins' | 'about'
 
-  const { t } = useI18n()
-  const route = useRoute()
-  const shortcutConflictStore = useShortcutConflictStore()
-  const routeTab = String(route.query.tab || '')
-  const activeKey = ref<SettingsMenuKey>(routeTab === 'work' ? 'work' : 'account')
+const { t } = useI18n()
+const route = useRoute()
+const shortcutConflictStore = useShortcutConflictStore()
+const routeTab = String(route.query.tab || '')
+const activeKey = ref<SettingsMenuKey>(routeTab === 'work' ? 'work' : 'account')
 
-  const mutedButtonText = {
-    textColor: 'var(--text-muted-color)',
-    textColorHover: 'var(--text-muted-color)',
-    textColorPressed: 'var(--text-muted-color)',
-    textColorFocus: 'var(--text-muted-color)',
-    textColorDisabled: 'var(--text-muted-color)',
-    textColorText: 'var(--text-muted-color)',
-    textColorTextHover: 'var(--text-muted-color)',
-    textColorTextPressed: 'var(--text-muted-color)',
-    textColorTextFocus: 'var(--text-muted-color)',
-    textColorTextDisabled: 'var(--text-muted-color)',
-    textColorGhost: 'var(--text-muted-color)',
-    textColorGhostHover: 'var(--text-muted-color)',
-    textColorGhostPressed: 'var(--text-muted-color)',
-    textColorGhostFocus: 'var(--text-muted-color)',
-    textColorGhostDisabled: 'var(--text-muted-color)'
+const mutedButtonText = {
+  textColor: 'var(--text-muted-color)',
+  textColorHover: 'var(--text-muted-color)',
+  textColorPressed: 'var(--text-muted-color)',
+  textColorFocus: 'var(--text-muted-color)',
+  textColorDisabled: 'var(--text-muted-color)',
+  textColorText: 'var(--text-muted-color)',
+  textColorTextHover: 'var(--text-muted-color)',
+  textColorTextPressed: 'var(--text-muted-color)',
+  textColorTextFocus: 'var(--text-muted-color)',
+  textColorTextDisabled: 'var(--text-muted-color)',
+  textColorGhost: 'var(--text-muted-color)',
+  textColorGhostHover: 'var(--text-muted-color)',
+  textColorGhostPressed: 'var(--text-muted-color)',
+  textColorGhostFocus: 'var(--text-muted-color)',
+  textColorGhostDisabled: 'var(--text-muted-color)'
+}
+
+const settingsThemeOverrides: GlobalThemeOverrides = {
+  Button: {
+    ...mutedButtonText,
+    textColorPrimary: '#FFF',
+    textColorHoverPrimary: '#FFF',
+    textColorPressedPrimary: '#FFF',
+    textColorFocusPrimary: '#FFF',
+    textColorDisabledPrimary: '#FFF'
   }
+}
 
-  const settingsThemeOverrides: GlobalThemeOverrides = {
-    Button: {
-      ...mutedButtonText,
-      textColorPrimary: '#FFF',
-      textColorHoverPrimary: '#FFF',
-      textColorPressedPrimary: '#FFF',
-      textColorFocusPrimary: '#FFF',
-      textColorDisabledPrimary: '#FFF'
-    }
-  }
+const menuItems: { key: SettingsMenuKey; labelKey: string; icon: string }[] = [
+  { key: 'account', labelKey: 'settings.menu.account', icon: '#user' },
+  { key: 'general', labelKey: 'settings.menu.general', icon: '#settings' },
+  { key: 'shortcuts', labelKey: 'settings.menu.shortcuts', icon: '#keyboard' },
+  { key: 'notification', labelKey: 'settings.menu.notification', icon: '#alarm' },
+  { key: 'work', labelKey: 'settings.menu.work', icon: '#ai' },
+  { key: 'plugins', labelKey: 'settings.menu.plugins', icon: '#plug' },
+  { key: 'about', labelKey: 'settings.menu.about', icon: '#info' }
+]
 
-  const menuItems: { key: SettingsMenuKey; labelKey: string; icon: string }[] = [
-    { key: 'account', labelKey: 'settings.menu.account', icon: '#user' },
-    { key: 'general', labelKey: 'settings.menu.general', icon: '#settings' },
-    { key: 'shortcuts', labelKey: 'settings.menu.shortcuts', icon: '#keyboard' },
-    { key: 'notification', labelKey: 'settings.menu.notification', icon: '#alarm' },
-    { key: 'work', labelKey: 'settings.menu.work', icon: '#ai' },
-    { key: 'plugins', labelKey: 'settings.menu.plugins', icon: '#plug' },
-    { key: 'about', labelKey: 'settings.menu.about', icon: '#info' }
-  ]
+const pageMap = {
+  account: markRaw(AccountPage),
+  general: markRaw(GeneralPage),
+  shortcuts: markRaw(ShortcutsPage),
+  notification: markRaw(NotificationPage),
+  work: markRaw(WorkAssistantPage),
+  plugins: markRaw(PluginsPage),
+  about: markRaw(AboutPage)
+}
 
-  const pageMap = {
-    account: markRaw(AccountPage),
-    general: markRaw(GeneralPage),
-    shortcuts: markRaw(ShortcutsPage),
-    notification: markRaw(NotificationPage),
-    work: markRaw(WorkAssistantPage),
-    plugins: markRaw(PluginsPage),
-    about: markRaw(AboutPage)
-  }
+const activePage = computed(() => pageMap[activeKey.value])
+let unlistenSettingsNavigation: UnlistenFn | undefined
 
-  const activePage = computed(() => pageMap[activeKey.value])
-  let unlistenSettingsNavigation: UnlistenFn | undefined
-
-  onMounted(async () => {
-    unlistenSettingsNavigation = await listen<{ tab?: string }>(SETTINGS_NAVIGATE_EVENT, (event) => {
-      const tab = event.payload.tab
-      if (tab && tab in pageMap) activeKey.value = tab as SettingsMenuKey
-    })
-    nextTick(() => {
-      ShowCurrentWindow()
-    })
+onMounted(async () => {
+  unlistenSettingsNavigation = await listen<{ tab?: string }>(SETTINGS_NAVIGATE_EVENT, (event) => {
+    const tab = event.payload.tab
+    if (tab && tab in pageMap) activeKey.value = tab as SettingsMenuKey
   })
+  nextTick(() => {
+    ShowCurrentWindow()
+  })
+})
 
-  onBeforeUnmount(() => unlistenSettingsNavigation?.())
+onBeforeUnmount(() => unlistenSettingsNavigation?.())
 </script>
 
 <style scoped lang="scss">

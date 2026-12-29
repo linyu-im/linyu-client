@@ -42,77 +42,77 @@
 </template>
 
 <script setup lang="ts">
-  import { useI18n } from 'vue-i18n'
-  import { WebviewWindow } from '@tauri-apps/api/webviewWindow'
-  import { authApi } from '@/api'
-  import { useAppSettingsStore } from '@/stores/app/appSettings'
-  import { useSessionLockStore } from '@/stores/app/sessionLock'
-  import {
-    exitApp,
-    hideCurrentWindow,
-    minimizeCurrentWindow,
-    restoreOrMaximizeCurrentWindow
-  } from '@/utils/desktop/window'
+import { useI18n } from 'vue-i18n'
+import { WebviewWindow } from '@tauri-apps/api/webviewWindow'
+import { authApi } from '@/api'
+import { useAppSettingsStore } from '@/stores/app/appSettings'
+import { useSessionLockStore } from '@/stores/app/sessionLock'
+import {
+  exitApp,
+  hideCurrentWindow,
+  minimizeCurrentWindow,
+  restoreOrMaximizeCurrentWindow
+} from '@/utils/desktop/window'
 
-  const { t } = useI18n()
-  const appSettings = useAppSettingsStore()
-  const sessionLock = useSessionLockStore()
+const { t } = useI18n()
+const appSettings = useAppSettingsStore()
+const sessionLock = useSessionLockStore()
 
-  const password = ref('')
-  const loading = ref(false)
-  const isMaximize = ref(false)
-  let unlistenResized: (() => void) | undefined
+const password = ref('')
+const loading = ref(false)
+const isMaximize = ref(false)
+let unlistenResized: (() => void) | undefined
 
-  const syncMaximized = () => {
-    void WebviewWindow.getCurrent()
-      .isMaximized()
-      .then((value) => {
-        isMaximize.value = value
-      })
+const syncMaximized = () => {
+  void WebviewWindow.getCurrent()
+    .isMaximized()
+    .then((value) => {
+      isMaximize.value = value
+    })
+}
+
+onMounted(() => {
+  syncMaximized()
+  void WebviewWindow.getCurrent()
+    .onResized?.(() => {
+      syncMaximized()
+    })
+    .then((unlisten) => {
+      unlistenResized = unlisten
+    })
+})
+
+onUnmounted(() => {
+  unlistenResized?.()
+})
+
+const onClose = () => {
+  if (appSettings.general.closeMainPanelAction === 'exit') {
+    exitApp()
+  } else {
+    hideCurrentWindow()
   }
+}
 
-  onMounted(() => {
-    syncMaximized()
-    void WebviewWindow.getCurrent()
-      .onResized?.(() => {
-        syncMaximized()
-      })
-      .then((unlisten) => {
-        unlistenResized = unlisten
-      })
-  })
+const onUnlock = () => {
+  const value = password.value.trim()
+  if (!value || loading.value) return
 
-  onUnmounted(() => {
-    unlistenResized?.()
-  })
-
-  const onClose = () => {
-    if (appSettings.general.closeMainPanelAction === 'exit') {
-      exitApp()
-    } else {
-      hideCurrentWindow()
-    }
-  }
-
-  const onUnlock = () => {
-    const value = password.value.trim()
-    if (!value || loading.value) return
-
-    loading.value = true
-    authApi
-      .verifyPassword({ password: value })
-      .then((res) => {
-        if (res.code === 0 && res.data) {
-          password.value = ''
-          sessionLock.unlock()
-          return
-        }
-        window.$message.error(res.msg || t('sessionLock.verifyFailed'))
-      })
-      .finally(() => {
-        loading.value = false
-      })
-  }
+  loading.value = true
+  authApi
+    .verifyPassword({ password: value })
+    .then((res) => {
+      if (res.code === 0 && res.data) {
+        password.value = ''
+        sessionLock.unlock()
+        return
+      }
+      window.$message.error(res.msg || t('sessionLock.verifyFailed'))
+    })
+    .finally(() => {
+      loading.value = false
+    })
+}
 </script>
 
 <style lang="scss" scoped>

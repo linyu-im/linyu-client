@@ -11,15 +11,15 @@
 </template>
 
 <script setup lang="ts">
-  import type { Sticker } from '@/types/api/sticker'
+import type { Sticker } from '@/types/api/sticker'
 
-  interface Props {
-    sticker: Sticker
-  }
+interface Props {
+  sticker: Sticker
+}
 
-  defineProps<Props>()
+defineProps<Props>()
 
-  const emit = defineEmits<(e: 'select', sticker: Sticker) => void>()
+const emit = defineEmits<(e: 'select', sticker: Sticker) => void>()
 </script>
 
 <style scoped lang="scss">

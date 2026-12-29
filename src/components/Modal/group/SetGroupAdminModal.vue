@@ -82,132 +82,130 @@
 </template>
 
 <script setup lang="ts">
-  import { groupApi } from '@/api'
-  import { useEscapeOverlay } from '@/composables/useEscapeOverlayStack'
-  import { useUserStore } from '@/stores/user/user'
-  import type { GroupMember } from '@/types/api/groupMember'
-  import { useI18n } from 'vue-i18n'
+import { groupApi } from '@/api'
+import { useEscapeOverlay } from '@/composables/useEscapeOverlayStack'
+import { useUserStore } from '@/stores/user/user'
+import type { GroupMember } from '@/types/api/groupMember'
+import { useI18n } from 'vue-i18n'
 
-  const props = defineProps<{
-    groupId: string
-  }>()
+const props = defineProps<{
+  groupId: string
+}>()
 
-  const emit = defineEmits<(e: 'success') => void>()
+const emit = defineEmits<(e: 'success') => void>()
 
-  const visible = defineModel<boolean>('show', { default: false })
+const visible = defineModel<boolean>('show', { default: false })
 
-  const { t } = useI18n()
-  const userStore = useUserStore()
+const { t } = useI18n()
+const userStore = useUserStore()
 
-  useEscapeOverlay(() => {
-    visible.value = false
-  }, visible)
+useEscapeOverlay(() => {
+  visible.value = false
+}, visible)
 
-  const searchKeyword = ref('')
-  const selectedIds = ref<Set<string>>(new Set())
-  const memberList = ref<GroupMember[]>([])
-  const memberListLoading = ref(false)
-  const initialAdminIds = ref<Set<string>>(new Set())
+const searchKeyword = ref('')
+const selectedIds = ref<Set<string>>(new Set())
+const memberList = ref<GroupMember[]>([])
+const memberListLoading = ref(false)
+const initialAdminIds = ref<Set<string>>(new Set())
 
-  const currentUserId = computed(() => userStore.userInfo?.id || userStore.authInfo?.userId || '')
+const currentUserId = computed(() => userStore.userInfo?.id || userStore.authInfo?.userId || '')
 
-  const getMemberDisplayName = (member: GroupMember) => member.groupNickName?.trim() || member.username
+const getMemberDisplayName = (member: GroupMember) => member.groupNickName?.trim() || member.username
 
-  const matchKeyword = (name: string) => {
-    const keyword = searchKeyword.value.trim().toLowerCase()
-    if (!keyword) return true
-    return name.toLowerCase().includes(keyword)
+const matchKeyword = (name: string) => {
+  const keyword = searchKeyword.value.trim().toLowerCase()
+  if (!keyword) return true
+  return name.toLowerCase().includes(keyword)
+}
+
+const filteredMembers = computed(() => memberList.value.filter((member) => matchKeyword(getMemberDisplayName(member))))
+
+const memberMap = computed(() => {
+  const map = new Map<string, GroupMember>()
+  for (const member of memberList.value) {
+    map.set(member.id, member)
   }
+  return map
+})
 
-  const filteredMembers = computed(() =>
-    memberList.value.filter((member) => matchKeyword(getMemberDisplayName(member)))
-  )
+const selectedMembers = computed(() =>
+  [...selectedIds.value]
+    .map((id) => memberMap.value.get(id))
+    .filter((member): member is GroupMember => member !== undefined)
+)
 
-  const memberMap = computed(() => {
-    const map = new Map<string, GroupMember>()
-    for (const member of memberList.value) {
-      map.set(member.id, member)
-    }
-    return map
-  })
-
-  const selectedMembers = computed(() =>
-    [...selectedIds.value]
-      .map((id) => memberMap.value.get(id))
-      .filter((member): member is GroupMember => member !== undefined)
-  )
-
-  const fetchMemberList = () => {
-    if (memberListLoading.value) return
-    memberListLoading.value = true
-    groupApi.listMembers({ groupId: props.groupId }).then((res) => {
-      if (res.code === 0 && res.data) {
-        const filtered = res.data.filter((m) => m.userId !== currentUserId.value)
-        memberList.value = filtered
-        const adminIds = new Set(filtered.filter((m) => m.memberRole === 'admin').map((m) => m.id))
-        initialAdminIds.value = new Set(adminIds)
-        selectedIds.value = new Set(adminIds)
-      } else {
-        window.$message.error(res.msg)
-      }
-      memberListLoading.value = false
-    })
-  }
-
-  watch(visible, (show) => {
-    if (show) {
-      fetchMemberList()
-    }
-  })
-
-  const toggleMember = (id: string) => {
-    const next = new Set(selectedIds.value)
-    if (next.has(id)) {
-      next.delete(id)
+const fetchMemberList = () => {
+  if (memberListLoading.value) return
+  memberListLoading.value = true
+  groupApi.listMembers({ groupId: props.groupId }).then((res) => {
+    if (res.code === 0 && res.data) {
+      const filtered = res.data.filter((m) => m.userId !== currentUserId.value)
+      memberList.value = filtered
+      const adminIds = new Set(filtered.filter((m) => m.memberRole === 'admin').map((m) => m.id))
+      initialAdminIds.value = new Set(adminIds)
+      selectedIds.value = new Set(adminIds)
     } else {
-      next.add(id)
+      window.$message.error(res.msg)
     }
-    selectedIds.value = next
-  }
+    memberListLoading.value = false
+  })
+}
 
-  const onConfirm = () => {
-    const addAdminList: string[] = []
-    const removeAdminList: string[] = []
-    for (const member of selectedMembers.value) {
-      if (!initialAdminIds.value.has(member.id)) {
-        addAdminList.push(member.userId)
-      }
+watch(visible, (show) => {
+  if (show) {
+    fetchMemberList()
+  }
+})
+
+const toggleMember = (id: string) => {
+  const next = new Set(selectedIds.value)
+  if (next.has(id)) {
+    next.delete(id)
+  } else {
+    next.add(id)
+  }
+  selectedIds.value = next
+}
+
+const onConfirm = () => {
+  const addAdminList: string[] = []
+  const removeAdminList: string[] = []
+  for (const member of selectedMembers.value) {
+    if (!initialAdminIds.value.has(member.id)) {
+      addAdminList.push(member.userId)
     }
-    for (const id of initialAdminIds.value) {
-      if (!selectedIds.value.has(id)) {
-        const member = memberMap.value.get(id)
-        if (member) removeAdminList.push(member.userId)
-      }
+  }
+  for (const id of initialAdminIds.value) {
+    if (!selectedIds.value.has(id)) {
+      const member = memberMap.value.get(id)
+      if (member) removeAdminList.push(member.userId)
     }
-    if (addAdminList.length === 0 && removeAdminList.length === 0) visible.value = false
-    groupApi.setAdmin({ groupId: props.groupId, addAdminList, removeAdminList }).then((res) => {
-      if (res.code === 0) {
-        visible.value = false
-        emit('success')
-      } else {
-        window.$message.error(res.msg)
-      }
-    })
   }
+  if (addAdminList.length === 0 && removeAdminList.length === 0) visible.value = false
+  groupApi.setAdmin({ groupId: props.groupId, addAdminList, removeAdminList }).then((res) => {
+    if (res.code === 0) {
+      visible.value = false
+      emit('success')
+    } else {
+      window.$message.error(res.msg)
+    }
+  })
+}
 
-  const resetForm = () => {
-    searchKeyword.value = ''
-    selectedIds.value = new Set()
-    initialAdminIds.value = new Set()
-  }
+const resetForm = () => {
+  searchKeyword.value = ''
+  selectedIds.value = new Set()
+  initialAdminIds.value = new Set()
+}
 
-  const onCancel = () => {
-    visible.value = false
-  }
+const onCancel = () => {
+  visible.value = false
+}
 
-  const onAfterLeave = () => {
-    resetForm()
-  }
+const onAfterLeave = () => {
+  resetForm()
+}
 </script>
 
 <style scoped lang="scss">
