@@ -159,178 +159,180 @@
 </template>
 
 <script setup lang="ts">
-  import { useOverflowTooltip } from '@/composables/useOverflowTooltip'
-  import { contactsApi, groupApi } from '@/api'
-  import { SceneType } from '@/constants/common'
-  import { useHomeTabStore } from '@/stores/app/homeTab'
-  import { useChatStore } from '@/stores/chat/chat'
-  import { useContactsStore } from '@/stores/user/contacts'
-  import { useNameStore } from '@/stores/user/name'
-  import { usePeerInfoStore } from '@/stores/user/peerInfo'
-  import type { GroupInfoResult } from '@/types/api/group'
-  import type { GroupMember } from '@/types/api/groupMember'
-  import type { InputInst } from 'naive-ui'
-  import type { CSSProperties } from 'vue'
-  import { useI18n } from 'vue-i18n'
+import { useOverflowTooltip } from '@/composables/useOverflowTooltip'
+import { contactsApi, groupApi } from '@/api'
+import { SceneType } from '@/constants/common'
+import { useHomeTabStore } from '@/stores/app/homeTab'
+import { useChatStore } from '@/stores/chat/chat'
+import { useContactsStore } from '@/stores/user/contacts'
+import { useNameStore } from '@/stores/user/name'
+import { usePeerInfoStore } from '@/stores/user/peerInfo'
+import type { GroupInfoResult } from '@/types/api/group'
+import type { GroupMember } from '@/types/api/groupMember'
+import type { InputInst } from 'naive-ui'
+import type { CSSProperties } from 'vue'
+import { useI18n } from 'vue-i18n'
 
-  const introTooltipStyle: CSSProperties = {
-    maxWidth: '360px',
-    whiteSpace: 'normal',
-    wordBreak: 'break-word',
-    lineHeight: '1.2'
-  }
+const introTooltipStyle: CSSProperties = {
+  maxWidth: '360px',
+  whiteSpace: 'normal',
+  wordBreak: 'break-word',
+  lineHeight: '1.2'
+}
 
-  const props = defineProps<{
-    groupId: string
-    remark?: string
-  }>()
+const props = defineProps<{
+  groupId: string
+  remark?: string
+}>()
 
-  const emit = defineEmits<{
-    remarkUpdated: [payload: { peerId: string; remark: string }]
-  }>()
+const emit = defineEmits<{
+  remarkUpdated: [payload: { peerId: string; remark: string }]
+}>()
 
-  const { t } = useI18n()
-  const peerInfoStore = usePeerInfoStore()
-  const homeTabStore = useHomeTabStore()
-  const contactsStore = useContactsStore()
-  const chatStore = useChatStore()
-  const nameStore = useNameStore()
+const { t } = useI18n()
+const peerInfoStore = usePeerInfoStore()
+const homeTabStore = useHomeTabStore()
+const contactsStore = useContactsStore()
+const chatStore = useChatStore()
+const nameStore = useNameStore()
 
-  const sendingMessage = ref(false)
-  const groupProfile = computed(() => peerInfoStore.read(props.groupId, 'group') as GroupInfoResult | null)
-  const loading = computed(() => !!props.groupId && !groupProfile.value)
-  const groupRemarkText = ref('')
-  const remarkEditing = ref(false)
-  const remarkDraft = ref('')
-  const remarkSaving = ref(false)
-  const remarkInputRef = ref<InputInst | null>(null)
-  const groupAliasText = ref('')
-  const aliasEditing = ref(false)
-  const aliasDraft = ref('')
-  const aliasSaving = ref(false)
-  const aliasInputRef = ref<InputInst | null>(null)
+const sendingMessage = ref(false)
+const groupProfile = computed(() => peerInfoStore.read(props.groupId, 'group') as GroupInfoResult | null)
+const loading = computed(() => !!props.groupId && !groupProfile.value)
+const groupRemarkText = ref('')
+const remarkEditing = ref(false)
+const remarkDraft = ref('')
+const remarkSaving = ref(false)
+const remarkInputRef = ref<InputInst | null>(null)
+const groupAliasText = ref('')
+const aliasEditing = ref(false)
+const aliasDraft = ref('')
+const aliasSaving = ref(false)
+const aliasInputRef = ref<InputInst | null>(null)
 
-  watch(
-    () => props.groupId,
-    (groupId) => {
-      remarkEditing.value = false
-      aliasEditing.value = false
-      if (!groupId) return
-      peerInfoStore.get(groupId, 'group')
-    },
-    { immediate: true }
-  )
-
-  const getCurrentMember = (): GroupMember | undefined => {
-    return groupProfile.value?.currentMember
-  }
-
-  const syncRemarkFromProfile = () => {
-    groupRemarkText.value = props.remark?.trim() || ''
-  }
-
-  const syncAliasFromProfile = () => {
-    groupAliasText.value = getCurrentMember()?.groupNickName?.trim() || ''
-  }
-
-  watch(() => props.remark, syncRemarkFromProfile, { immediate: true })
-  watch(groupProfile, syncAliasFromProfile, { immediate: true })
-
-  const remarkIsPlaceholder = computed(() => !groupRemarkText.value)
-
-  const startRemarkEdit = () => {
-    if (remarkEditing.value || remarkSaving.value) return
-    aliasEditing.value = false
-    remarkDraft.value = groupRemarkText.value
-    remarkEditing.value = true
-    nextTick(() => remarkInputRef.value?.focus())
-  }
-
-  const commitRemark = () => {
-    if (!remarkEditing.value || remarkSaving.value) return
-
-    const next = remarkDraft.value.trim()
+watch(
+  () => props.groupId,
+  (groupId) => {
     remarkEditing.value = false
-
-    if (next === groupRemarkText.value) return
-
-    remarkSaving.value = true
-    contactsApi
-      .updateRemark({ peerId: props.groupId, remark: next })
-      .then((res) => {
-        if (res.code === 0) {
-          groupRemarkText.value = next
-          contactsStore.patchContactRemark(props.groupId, next)
-          chatStore.patchPeerRemark(props.groupId, next)
-          emit('remarkUpdated', { peerId: props.groupId, remark: next })
-          return
-        }
-        window.$message.error(res.msg)
-      })
-      .finally(() => {
-        remarkSaving.value = false
-      })
-  }
-
-  const aliasIsPlaceholder = computed(() => !groupAliasText.value)
-
-  const startAliasEdit = () => {
-    if (aliasEditing.value || aliasSaving.value) return
-    remarkEditing.value = false
-    aliasDraft.value = groupAliasText.value
-    aliasEditing.value = true
-    nextTick(() => aliasInputRef.value?.focus())
-  }
-
-  const commitAlias = () => {
-    if (!aliasEditing.value || aliasSaving.value) return
-
-    const next = aliasDraft.value.trim()
     aliasEditing.value = false
+    if (!groupId) return
+    peerInfoStore.get(groupId, 'group')
+  },
+  { immediate: true }
+)
 
-    if (next === groupAliasText.value) return
+const getCurrentMember = (): GroupMember | undefined => {
+  return groupProfile.value?.currentMember
+}
 
-    aliasSaving.value = true
-    groupApi
-      .updateNickname({ groupId: props.groupId, groupNickName: next })
-      .then((res) => {
-        if (res.code === 0) {
-          groupAliasText.value = next
-          peerInfoStore.refreshGroup(props.groupId)
-          const userId = getCurrentMember()?.userId
-          if (userId) {
-            if (next) {
-              nameStore.setCachedName('user', userId, next, props.groupId)
-            } else {
-              nameStore.removeCachedName('user', userId, props.groupId)
-            }
-          }
-          return
-        }
-        window.$message.error(res.msg)
-      })
-      .finally(() => {
-        aliasSaving.value = false
-      })
-  }
+const syncRemarkFromProfile = () => {
+  groupRemarkText.value = props.remark?.trim() || ''
+}
 
-  const groupInfo = computed(() => groupProfile.value?.info)
-  const groupIntroText = computed(() => groupInfo.value?.describe?.trim() ?? '')
-  const topList = computed(() => (groupProfile.value?.tops || []).slice(0, 9))
+const syncAliasFromProfile = () => {
+  groupAliasText.value = getCurrentMember()?.groupNickName?.trim() || ''
+}
 
-  const { bindTargetRef: bindIntroOverflowRef, isOverflow: isIntroOverflow } = useOverflowTooltip([
-    groupIntroText,
-    loading
-  ])
+watch(() => props.remark, syncRemarkFromProfile, { immediate: true })
+watch(groupProfile, syncAliasFromProfile, { immediate: true })
 
-  const onSendMessage = () => {
-    if (sendingMessage.value || !props.groupId) return
+const remarkIsPlaceholder = computed(() => !groupRemarkText.value)
 
-    sendingMessage.value = true
-    homeTabStore.openMessageWithPeer(props.groupId, SceneType.Group).finally(() => {
-      sendingMessage.value = false
+const startRemarkEdit = () => {
+  if (remarkEditing.value || remarkSaving.value) return
+  aliasEditing.value = false
+  remarkDraft.value = groupRemarkText.value
+  remarkEditing.value = true
+  nextTick(() => remarkInputRef.value?.focus())
+}
+
+const commitRemark = () => {
+  if (!remarkEditing.value || remarkSaving.value) return
+
+  const next = remarkDraft.value.trim()
+  remarkEditing.value = false
+
+  if (next === groupRemarkText.value) return
+
+  const { groupId } = props
+  remarkSaving.value = true
+  contactsApi
+    .updateRemark({ peerId: groupId, remark: next })
+    .then((res) => {
+      if (res.code === 0) {
+        if (props.groupId === groupId) groupRemarkText.value = next
+        contactsStore.patchContactRemark(groupId, next)
+        chatStore.patchPeerRemark(groupId, next)
+        emit('remarkUpdated', { peerId: groupId, remark: next })
+        return
+      }
+      window.$message.error(res.msg)
     })
-  }
+    .finally(() => {
+      remarkSaving.value = false
+    })
+}
+
+const aliasIsPlaceholder = computed(() => !groupAliasText.value)
+
+const startAliasEdit = () => {
+  if (aliasEditing.value || aliasSaving.value) return
+  remarkEditing.value = false
+  aliasDraft.value = groupAliasText.value
+  aliasEditing.value = true
+  nextTick(() => aliasInputRef.value?.focus())
+}
+
+const commitAlias = () => {
+  if (!aliasEditing.value || aliasSaving.value) return
+
+  const next = aliasDraft.value.trim()
+  aliasEditing.value = false
+
+  if (next === groupAliasText.value) return
+
+  const { groupId } = props
+  const userId = getCurrentMember()?.userId
+  aliasSaving.value = true
+  groupApi
+    .updateNickname({ groupId, groupNickName: next })
+    .then((res) => {
+      if (res.code === 0) {
+        if (props.groupId === groupId) groupAliasText.value = next
+        peerInfoStore.refreshGroup(groupId)
+        if (userId) {
+          if (next) {
+            nameStore.setCachedName('user', userId, next, groupId)
+          } else {
+            nameStore.removeCachedName('user', userId, groupId)
+          }
+        }
+        return
+      }
+      window.$message.error(res.msg)
+    })
+    .finally(() => {
+      aliasSaving.value = false
+    })
+}
+
+const groupInfo = computed(() => groupProfile.value?.info)
+const groupIntroText = computed(() => groupInfo.value?.describe?.trim() ?? '')
+const topList = computed(() => (groupProfile.value?.tops || []).slice(0, 9))
+
+const { bindTargetRef: bindIntroOverflowRef, isOverflow: isIntroOverflow } = useOverflowTooltip([
+  groupIntroText,
+  loading
+])
+
+const onSendMessage = () => {
+  if (sendingMessage.value || !props.groupId) return
+
+  sendingMessage.value = true
+  homeTabStore.openMessageWithPeer(props.groupId, SceneType.Group).finally(() => {
+    sendingMessage.value = false
+  })
+}
 </script>
 
 <style scoped lang="scss">

@@ -6,7 +6,13 @@ import { useMessageDbStore } from '@/stores/message/messageDb'
 import { useSendingMessagesStore } from '@/stores/message/sendingMessages'
 import { useUserStore } from '@/stores/user/user'
 import type { Message, SendMessageParam } from '@/types/api/message'
-import { createLocalMessage, mergeReplacedServerMessage, resolveMessageFailReason } from '@/utils/message/messageSend'
+import {
+  createLocalMessage,
+  mergeReplacedServerMessage,
+  resolveMessageFailReason,
+  needsSendConfirmation,
+  waitForDispatch
+} from '@/utils/message/messageSend'
 import { buildSessionId } from '@/utils/message/session'
 import { defineStore } from 'pinia'
 
@@ -54,7 +60,15 @@ export const useMessageForwardStore = defineStore('messageForward', {
       })
     },
 
-    forwardToPeer(peer: ForwardPeer, source: Message, currentUserId: string): Promise<boolean> {
+    async forwardToPeer(
+      peer: ForwardPeer,
+      source: Message,
+      currentUserId: string,
+      onPending?: () => void
+    ): Promise<boolean> {
+      const { token } = useUserStore().authInfo
+      const current = () => currentUserId === useUserStore().authInfo.userId && token === useUserStore().authInfo.token
+      if (!current()) return false
       const sessionId = buildSessionId(peer.peerId, peer.sceneType, currentUserId)
       const localMsg: Message = {
         ...createLocalMessage(source.msgType, source.content, currentUserId, peer.peerId, peer.sceneType),
@@ -62,6 +76,7 @@ export const useMessageForwardStore = defineStore('messageForward', {
       }
       const param: SendMessageParam = {
         sessionId,
+        clientMsgId: localMsg.id,
         msgType: source.msgType,
         content: source.content,
         isShowTime: false
@@ -71,62 +86,50 @@ export const useMessageForwardStore = defineStore('messageForward', {
       sendingMessagesStore.addMessage(peer.peerId, localMsg)
       this.syncToSession({ sessionId, message: localMsg })
 
-      return messageApi
-        .sendMsg(param)
-        .then((res) => {
-          if (res.code === 0 && res.data) {
-            const normalized = normalizeMessage(mergeReplacedServerMessage(res.data, localMsg))
-            return useMessageDbStore()
-              .replaceLocalWithServer(localMsg.id, normalized)
-              .then(() => {
-                sendingMessagesStore.removeMessage(peer.peerId, localMsg.id)
-                useChatStore().onReceiveMessage(normalized)
-                this.syncToSession({
-                  sessionId,
-                  message: normalized,
-                  replaceLocalId: localMsg.id
-                })
-                return true
-              })
-          }
-
-          const reason = resolveMessageFailReason(res.code, res.msg, t)
+      const sentAt = Date.now()
+      const res = await messageApi.sendMsg(param).catch(() => null)
+      if (!current()) return false
+      const db = useMessageDbStore()
+      let confirmed = res?.code === 0 ? res.data : null
+      if (!confirmed) {
+        const reason = res ? resolveMessageFailReason(res.code, res.msg, t) : t('message.sendStatus.network')
+        const failedMsg: Message = { ...localMsg, status: 'failed', failReason: reason }
+        confirmed = await db
+          .saveFailedMessage(failedMsg, needsSendConfirmation(res?.code), onPending, sentAt)
+          .catch((error) => {
+            console.error('[forward] failed to cache send result', error)
+            return null
+          })
+        if (!current()) return false
+        if (!confirmed) {
+          sendingMessagesStore.removeMessage(peer.peerId, localMsg.id)
+          this.syncToSession({ sessionId, message: failedMsg })
           window.$message.error(reason)
-          return this.markForwardFailed(localMsg, reason, peer.peerId, sessionId).then(() => false)
-        })
-        .catch(() => {
-          const reason = t('message.sendStatus.network')
-          window.$message.error(reason)
-          return this.markForwardFailed(localMsg, reason, peer.peerId, sessionId).then(() => false)
-        })
-    },
-
-    markForwardFailed(localMsg: Message, reason: string, peerId: string, sessionId: string): Promise<void> {
-      const failedMsg: Message = {
-        ...localMsg,
-        sessionId,
-        status: 'failed',
-        failReason: reason
+          return false
+        }
       }
 
-      useSendingMessagesStore().updateMessage(peerId, localMsg.id, {
-        status: 'failed',
-        failReason: reason
+      const normalized = normalizeMessage(
+        mergeReplacedServerMessage({ ...confirmed, clientMsgId: localMsg.id }, localMsg)
+      )
+      sendingMessagesStore.removeMessage(peer.peerId, localMsg.id)
+      if (normalized.status !== 'failed') useChatStore().onReceiveMessage(normalized)
+      this.syncToSession({ sessionId, message: normalized, replaceLocalId: localMsg.id })
+      await db.replaceLocalWithServer(localMsg.id, normalized).catch((error) => {
+        console.error('[forward] failed to cache confirmed message', error)
       })
-
-      return useMessageDbStore()
-        .saveMessages([failedMsg])
-        .then(() => {
-          this.syncToSession({ sessionId, message: failedMsg })
-        })
+      return normalized.status !== 'failed'
     },
 
     forward(peers: ForwardPeer[], source: Message) {
-      const currentUserId = useUserStore().authInfo.userId
+      const { userId: currentUserId, token } = useUserStore().authInfo
       if (!source || !currentUserId || peers.length === 0) return
 
       peers.reduce<Promise<void>>((chain, peer) => {
-        return chain.then(() => this.forwardToPeer(peer, source, currentUserId).then(() => undefined))
+        return chain.then(() => {
+          if (token !== useUserStore().authInfo.token) return
+          return waitForDispatch((onPending) => this.forwardToPeer(peer, source, currentUserId, onPending))
+        })
       }, Promise.resolve())
     }
   }

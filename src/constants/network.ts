@@ -12,6 +12,7 @@ export const WS_HEARTBEAT_ROUTE = 'heartbeat'
 export const WS_HEARTBEAT_INTERVAL_MS = 30_000
 export const WS_MAX_RECONNECT_ATTEMPTS = 10
 export const WS_RECONNECT_BASE_INTERVAL_MS = 3_000
+export const HTTP_RESTORED_EVENT = 'linyu:http-restored'
 
 export function normalizeServiceUrl(url: string): string {
   return url.trim().replace(/\/+$/, '')

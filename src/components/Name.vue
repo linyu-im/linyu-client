@@ -6,99 +6,99 @@
 </template>
 
 <script setup lang="ts">
-  import { useNameStore } from '@/stores/user/name'
-  import type { FromType } from '@/types/common'
+import { useNameStore } from '@/stores/user/name'
+import type { FromType } from '@/types/common'
 
-  interface Props {
-    id: string
-    type?: FromType
-    groupId?: string
-    tag?: string
-    instant?: boolean
-  }
+interface Props {
+  id: string
+  type?: FromType
+  groupId?: string
+  tag?: string
+  instant?: boolean
+}
 
-  const props = withDefaults(defineProps<Props>(), {
-    type: 'user',
-    groupId: '',
-    instant: false
-  })
+const props = withDefaults(defineProps<Props>(), {
+  type: 'user',
+  groupId: '',
+  instant: false
+})
 
-  const nameStore = useNameStore()
+const nameStore = useNameStore()
 
-  const isNameType = (type: FromType) => type === 'user' || type === 'robot' || type === 'group'
+const isNameType = (type: FromType) => type === 'user' || type === 'robot' || type === 'group'
 
-  const getInitialNameState = () => {
-    const { id, type, groupId } = props
+const getInitialNameState = () => {
+  const { id, type, groupId } = props
 
-    if (!id || !isNameType(type)) {
-      return { name: '', visible: props.instant }
-    }
-
-    const cached = nameStore.getCachedName(type, id, type === 'user' ? groupId : '')
-    if (cached) {
-      return { name: cached, visible: true }
-    }
-
+  if (!id || !isNameType(type)) {
     return { name: '', visible: props.instant }
   }
 
-  const initialNameState = getInitialNameState()
-  const displayName = ref(initialNameState.name)
-  const visible = ref(initialNameState.visible)
-
-  const tagText = computed(() => props.tag?.trim() || '')
-
-  let loadSeq = 0
-
-  const isStale = (seq: number, id: string, type: FromType, groupId: string) =>
-    seq !== loadSeq || props.id !== id || props.type !== type || props.groupId !== groupId
-
-  const loadName = () => {
-    const id = props.id
-    const type = props.type
-    const groupId = type === 'user' ? props.groupId : ''
-
-    if (!id || !isNameType(type)) {
-      displayName.value = ''
-      visible.value = true
-      return
-    }
-
-    const cached = nameStore.getCachedName(type, id, groupId)
-    if (cached) {
-      displayName.value = cached
-      visible.value = true
-      return
-    }
-
-    const seq = ++loadSeq
-    if (!props.instant) {
-      visible.value = false
-    }
-
-    nameStore.resolveName(type, id, groupId).then((name) => {
-      if (isStale(seq, id, type, groupId)) return
-      displayName.value = name
-      visible.value = true
-    })
+  const cached = nameStore.getCachedName(type, id, type === 'user' ? groupId : '')
+  if (cached) {
+    return { name: cached, visible: true }
   }
 
-  watch(
-    () => [props.id, props.type, props.groupId] as const,
-    () => {
-      loadName()
-    },
-    { immediate: true }
-  )
+  return { name: '', visible: props.instant }
+}
 
-  watch(
-    () => nameStore.getLastRefresh(props.type, props.id, props.type === 'user' ? props.groupId : ''),
-    (newVal, oldVal) => {
-      if (newVal && newVal !== oldVal) {
-        loadName()
-      }
+const initialNameState = getInitialNameState()
+const displayName = ref(initialNameState.name)
+const visible = ref(initialNameState.visible)
+
+const tagText = computed(() => props.tag?.trim() || '')
+
+let loadSeq = 0
+
+const isStale = (seq: number, id: string, type: FromType, groupId: string) =>
+  seq !== loadSeq || props.id !== id || props.type !== type || props.groupId !== groupId
+
+const loadName = () => {
+  const seq = ++loadSeq
+  const id = props.id
+  const type = props.type
+  const groupId = type === 'user' ? props.groupId : ''
+
+  if (!id || !isNameType(type)) {
+    displayName.value = ''
+    visible.value = true
+    return
+  }
+
+  const cached = nameStore.getCachedName(type, id, groupId)
+  if (cached) {
+    displayName.value = cached
+    visible.value = true
+    return
+  }
+
+  if (!props.instant) {
+    visible.value = false
+  }
+
+  nameStore.resolveName(type, id, groupId).then((name) => {
+    if (isStale(seq, id, type, groupId)) return
+    displayName.value = name
+    visible.value = true
+  })
+}
+
+watch(
+  () => [props.id, props.type, props.groupId] as const,
+  () => {
+    loadName()
+  },
+  { immediate: true }
+)
+
+watch(
+  () => nameStore.getLastRefresh(props.type, props.id, props.type === 'user' ? props.groupId : ''),
+  (newVal, oldVal) => {
+    if (newVal && newVal !== oldVal) {
+      loadName()
     }
-  )
+  }
+)
 </script>
 
 <style scoped lang="scss">

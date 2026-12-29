@@ -32,6 +32,7 @@ export interface ChatMuteParam {
 
 export interface ChatMarkReadParam {
   chatId: string
+  lastReadId?: string
 }
 
 export interface ChatActiveSessionParam {

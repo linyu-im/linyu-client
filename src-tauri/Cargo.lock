@@ -6218,8 +6218,6 @@ dependencies = [
 [[package]]
 name = "tauri-plugin-http"
 version = "2.5.7"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d8f069451c4e87e7e2636b7f065a4c52866c4ce5e60e2d53fa1038edb6d184dc"
 dependencies = [
  "bytes",
  "cookie_store 0.21.1",
@@ -6235,6 +6233,7 @@ dependencies = [
  "tauri-plugin-fs",
  "thiserror 2.0.18",
  "tokio",
+ "tower",
  "url",
  "urlpattern",
 ]
@@ -6388,8 +6387,6 @@ dependencies = [
 [[package]]
 name = "tauri-plugin-websocket"
 version = "2.4.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fe037be7e1c30be639fe12dc3077e8ec4709e6f30ca4a6016b7edc76232ae9ee"
 dependencies = [
  "futures-util",
  "http",

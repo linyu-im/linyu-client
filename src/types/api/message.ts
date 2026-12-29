@@ -129,6 +129,7 @@ export type Message = {
   [K in keyof MsgTypeMap]: {
     id: string
     renderKey?: string
+    clientMsgId?: string
     sessionId: string
     fromId: string
     toId: string
@@ -161,6 +162,7 @@ export type SendMessageContent = MsgTypeMap[SendMessageMsgType]
 
 export interface SendMessageParam {
   sessionId: string
+  clientMsgId?: string
   msgType: SendMessageMsgType
   content: SendMessageContent
   /** 文本消息中的 @ 提及列表（与 content.text 中的 @昵称 对应） */
@@ -209,6 +211,9 @@ export interface ForwardMessageParam {
 }
 
 export interface MessageListParam {
+  recoveryKey?: string
   sessionId: string
+  clientMsgId?: string
   sinceMsgId?: string
+  limit?: number
 }

@@ -9,8 +9,8 @@ import {
 } from '@/types/api/chat'
 import { ApiResponse, post } from '@/utils/network/http'
 
-export function list(): Promise<ApiResponse<Chat[]>> {
-  return post<Chat[], void>('/api/basic/v1/chat/list')
+export function list(timeoutMs = 30_000): Promise<ApiResponse<Chat[]>> {
+  return post<Chat[], void>('/api/basic/v1/chat/list', undefined, timeoutMs)
 }
 
 export function create(data: ChatCreateParam): Promise<ApiResponse<Chat>> {
@@ -26,11 +26,11 @@ export function mute(data: ChatMuteParam): Promise<ApiResponse<void>> {
 }
 
 export function markRead(data: ChatMarkReadParam): Promise<ApiResponse<void>> {
-  return post<void, ChatMarkReadParam>('/api/basic/v1/chat/mark-read', data)
+  return post<void, ChatMarkReadParam>('/api/basic/v1/chat/mark-read', data, 15_000)
 }
 
 export function activeSession(data: ChatActiveSessionParam): Promise<ApiResponse<void>> {
-  return post<void, ChatActiveSessionParam>('/api/basic/v1/chat/active-session', data)
+  return post<void, ChatActiveSessionParam>('/api/basic/v1/chat/active-session', data, 10_000)
 }
 
 export function remove(data: ChatDeleteParam): Promise<ApiResponse<void>> {

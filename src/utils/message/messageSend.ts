@@ -12,6 +12,16 @@ export const shouldShowMessageTime = (previousCreatedAt?: string | null): boolea
   return Date.now() - prev >= 10 * 60 * 1000
 }
 
+// 请求超时、连接中断或代理超时时，服务端可能已经提交。明确的业务拒绝仍按原路径处理。
+export const needsSendConfirmation = (code?: number) =>
+  code === undefined || code === 1 || code === 408 || code === 502 || code === 503 || code === 504
+
+// 本次发送完成或转入后台核对后，后续转发和语音输入无需等网络恢复。
+export const waitForDispatch = (send: (onPending: () => void) => Promise<unknown>) =>
+  new Promise<void>((resolve, reject) => {
+    send(resolve).then(() => resolve(), reject)
+  })
+
 const createLocalId = () => `local-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
 
 const createLocalMessageBase = (fromId: string, toId: string, sceneType: SceneType, isShowTime = false) => {
@@ -19,6 +29,7 @@ const createLocalMessageBase = (fromId: string, toId: string, sceneType: SceneTy
   const id = createLocalId()
   return {
     id,
+    clientMsgId: id,
     renderKey: id,
     sessionId: '',
     fromId,
@@ -88,19 +99,13 @@ export const mergeReplacedServerMessage = (serverMsg: Message, localMsg?: Messag
   } as Message
 }
 
-export const isStalePendingLocalMessage = (pending: Message, serverMessages: Message[]): boolean => {
-  if (pending.status !== 'sending' || !pending.id.startsWith('local-')) return false
-
-  if (pending.msgType === 'file') {
-    const pendingFile = pending.content
-    return serverMessages.some((s) => {
-      if (s.msgType !== 'file' || s.fromId !== pending.fromId) return false
-      return s.content.fileName === pendingFile.fileName && s.content.fileSize === pendingFile.fileSize
-    })
-  }
-
-  return false
-}
+// 同名同大小的两份文件也可能来自不同的发送操作。
+export const matchesLocalSend = (local: Message, server: Message) =>
+  local.id.startsWith('local-') &&
+  server.clientMsgId === local.id &&
+  server.id !== local.id &&
+  server.fromId === local.fromId &&
+  server.sessionId === local.sessionId
 
 export const resolveMessageFailReason = (code: number, msg: string, t: ComposerTranslation): string => {
   const normalized = msg?.trim()

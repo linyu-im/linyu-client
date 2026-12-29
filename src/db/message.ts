@@ -7,6 +7,7 @@ import { getDb } from './connection'
  */
 export interface DbMessage {
   id: string
+  clientMsgId?: string
   /** 本地所属用户（多账号隔离） */
   userId: string
   sessionId: string
@@ -41,6 +42,7 @@ export interface MessagePageQuery {
   sessionId: string
   page: number
   pageSize: number
+  before?: { createdAt: string; id: string }
   msgType?: string
   dateRange?: MessageDateRange
   /** 按 keyword_content 模糊搜索 */
@@ -73,7 +75,7 @@ const MESSAGE_SELECT_FIELDS = `id, user_id AS userId, session_id AS sessionId, f
   content, status, scene_type AS sceneType, quote_msg_id AS quoteMsgId,
   keyword_content AS keywordContent,
   created_at AS createdAt, updated_at AS updatedAt, fail_reason AS failReason,
-  local_ext AS localExt`
+  local_ext AS localExt, client_msg_id AS clientMsgId`
 
 function buildMessageWhereClause(
   userId: string,
@@ -111,22 +113,31 @@ function buildMessageWhereClause(
  * 批量插入消息
  * @param messages 消息列表
  */
-export async function batchInsertMessages(messages: DbMessage[]): Promise<void> {
-  if (messages.length === 0) return
+export async function batchInsertMessages(messages: DbMessage[], onlyNew = false): Promise<number> {
+  if (messages.length === 0) return 0
 
   const db = await getDb()
+  let affected = 0
+  // 每条消息绑定 19 个参数。中途失败时不推进同步进度，重试由联合主键去重。
+  const batchSize = 400
+  for (let offset = 0; offset < messages.length; offset += batchSize) {
+    const batch = messages.slice(offset, offset + batchSize)
+    const placeholders = batch.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').join(', ')
+    const conflict = onlyNew
+      ? 'DO NOTHING'
+      : `DO UPDATE SET content = excluded.content, status = excluded.status,
+           client_msg_id = COALESCE(excluded.client_msg_id, t_message.client_msg_id),
+           fail_reason = excluded.fail_reason, keyword_content = excluded.keyword_content,
+           updated_at = excluded.updated_at, local_ext = COALESCE(excluded.local_ext, t_message.local_ext)`
 
-  const placeholders = messages.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').join(', ')
-
-  const sql = `
-    INSERT OR REPLACE INTO t_message 
-    (id, user_id, session_id, from_id, to_id, msg_type, from_type, is_show_time, content, status, scene_type, quote_msg_id, keyword_content, created_at, updated_at, fail_reason, local_ext, deleted_at)
+    const sql = `
+    INSERT INTO t_message
+    (id, user_id, session_id, from_id, to_id, msg_type, from_type, is_show_time, content, status, scene_type, quote_msg_id, keyword_content, created_at, updated_at, fail_reason, local_ext, deleted_at, client_msg_id)
     VALUES ${placeholders}
+    ON CONFLICT(user_id, id) ${conflict}
   `
 
-  const values: (string | number | null)[] = []
-  for (const msg of messages) {
-    values.push(
+    const values = batch.flatMap((msg) => [
       msg.id,
       msg.userId,
       msg.sessionId,
@@ -144,11 +155,13 @@ export async function batchInsertMessages(messages: DbMessage[]): Promise<void> 
       msg.updatedAt,
       msg.failReason ?? null,
       msg.localExt ?? null,
-      msg.deletedAt ?? null
-    )
+      msg.deletedAt ?? null,
+      msg.clientMsgId || null
+    ])
+    const result = await db.execute(sql, values)
+    affected += result.rowsAffected
   }
-
-  await db.execute(sql, values)
+  return affected
 }
 
 /**
@@ -159,7 +172,7 @@ export async function batchInsertMessages(messages: DbMessage[]): Promise<void> 
 export async function queryMessagesByPage(query: MessagePageQuery): Promise<MessagePageResult> {
   const db = await getDb()
   const { userId, sessionId, page, pageSize, msgType, dateRange, keyword } = query
-  const offset = (page - 1) * pageSize
+  const offset = query.before ? 0 : (page - 1) * pageSize
   const { clause: whereClause, params: whereParams } = buildMessageWhereClause(
     userId,
     sessionId,
@@ -168,11 +181,12 @@ export async function queryMessagesByPage(query: MessagePageQuery): Promise<Mess
     keyword
   )
 
+  if (query.before) whereParams.push(query.before.createdAt, query.before.id)
   const records = await db.select<DbMessage[]>(
     `SELECT ${MESSAGE_SELECT_FIELDS}
      FROM t_message
-     ${whereClause}
-     ORDER BY created_at DESC
+     ${whereClause} ${query.before ? 'AND (created_at, id) < (?, ?)' : ''}
+     ORDER BY created_at DESC, id DESC
      LIMIT ? OFFSET ?`,
     [...whereParams, pageSize, offset]
   )
@@ -241,33 +255,37 @@ export async function softDeleteMessagesBySessionId(
  * @param id 消息 id
  * @param deletedAt 删除时间
  */
-export async function softDeleteMessageById(id: string, deletedAt: string): Promise<void> {
+export async function softDeleteMessageById(userId: string, id: string, deletedAt: string): Promise<void> {
   if (!id) return
   const db = await getDb()
-  await db.execute('UPDATE t_message SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL', [deletedAt, id])
+  await db.execute('UPDATE t_message SET deleted_at = ? WHERE user_id = ? AND id = ? AND deleted_at IS NULL', [
+    deletedAt,
+    userId,
+    id
+  ])
 }
 
 /**
  * 根据 id 删除消息
  * @param id 消息 id
  */
-export async function deleteMessageById(id: string): Promise<void> {
+export async function deleteMessageById(userId: string, id: string): Promise<void> {
   const db = await getDb()
 
-  await db.execute('DELETE FROM t_message WHERE id = ?', [id])
+  await db.execute('DELETE FROM t_message WHERE user_id = ? AND id = ?', [userId, id])
 }
 
 /**
  * 根据 id 列表批量删除消息
  * @param ids 消息 id 列表
  */
-export async function batchDeleteMessagesByIds(ids: string[]): Promise<void> {
+export async function batchDeleteMessagesByIds(userId: string, ids: string[]): Promise<void> {
   if (ids.length === 0) return
 
   const db = await getDb()
   const placeholders = ids.map(() => '?').join(', ')
 
-  await db.execute(`DELETE FROM t_message WHERE id IN (${placeholders})`, ids)
+  await db.execute(`DELETE FROM t_message WHERE user_id = ? AND id IN (${placeholders})`, [userId, ...ids])
 }
 
 /**
@@ -275,16 +293,37 @@ export async function batchDeleteMessagesByIds(ids: string[]): Promise<void> {
  * @param id 消息 id
  * @returns 消息记录或 null
  */
-export async function queryMessageById(id: string): Promise<DbMessage | null> {
+export async function queryMessageById(userId: string, id: string): Promise<DbMessage | null> {
   const db = await getDb()
 
   const result = await db.select<DbMessage[]>(
     `SELECT ${MESSAGE_SELECT_FIELDS}
-     FROM t_message WHERE id = ? AND deleted_at IS NULL`,
-    [id]
+     FROM t_message WHERE user_id = ? AND id = ? AND deleted_at IS NULL`,
+    [userId, id]
   )
 
   return result[0] ?? null
+}
+
+export async function queryUnconfirmedSends(userId: string) {
+  const db = await getDb()
+  return db.select<DbMessage[]>(
+    `SELECT ${MESSAGE_SELECT_FIELDS} FROM t_message
+      WHERE user_id = ? AND from_id = user_id AND client_msg_id = id
+        AND status = 'sending' AND id GLOB 'local-*' AND deleted_at IS NULL`,
+    [userId]
+  )
+}
+
+export async function queryConfirmedMessage(userId: string, sessionId: string, localId: string) {
+  const db = await getDb()
+  const rows = await db.select<DbMessage[]>(
+    `SELECT ${MESSAGE_SELECT_FIELDS} FROM t_message
+      WHERE user_id = ? AND session_id = ? AND from_id = ? AND client_msg_id = ?
+        AND id NOT GLOB 'local-*' AND status IS NOT 'failed' AND deleted_at IS NULL LIMIT 1`,
+    [userId, sessionId, userId, localId]
+  )
+  return rows[0] ?? null
 }
 
 /**
@@ -292,7 +331,7 @@ export async function queryMessageById(id: string): Promise<DbMessage | null> {
  * @param ids 消息 id 列表
  * @returns 命中的消息记录（未找到或已软删除的 id 不会出现在结果中）
  */
-export async function queryMessagesByIds(ids: string[]): Promise<DbMessage[]> {
+export async function queryMessagesByIds(userId: string, ids: string[]): Promise<DbMessage[]> {
   const uniqueIds = [...new Set(ids.map((id) => id.trim()).filter(Boolean))]
   if (uniqueIds.length === 0) return []
 
@@ -300,32 +339,48 @@ export async function queryMessagesByIds(ids: string[]): Promise<DbMessage[]> {
   const placeholders = uniqueIds.map(() => '?').join(', ')
   return db.select<DbMessage[]>(
     `SELECT ${MESSAGE_SELECT_FIELDS}
-     FROM t_message WHERE id IN (${placeholders}) AND deleted_at IS NULL`,
-    uniqueIds
+     FROM t_message WHERE user_id = ? AND id IN (${placeholders}) AND deleted_at IS NULL`,
+    [userId, ...uniqueIds]
   )
 }
 
 /**
- * 查询指定会话的最新消息 ID
- * @param userId 本地所属用户
- * @param sessionId 会话 ID
- * @returns 最新消息 ID 或 null
+ * 只使用完整补拉后的进度。旧库没有该记录时重新核对历史，保留本地软删除。
  */
-export async function queryLatestMessageIdBySession(userId: string, sessionId: string): Promise<string | null> {
+export async function getSyncCursors(userId: string) {
+  const db = await getDb()
+  const rows = await db.select<{ sessionId: string; id: string }[]>(
+    'SELECT session_id AS sessionId, since_msg_id AS id FROM t_message_sync WHERE user_id = ?',
+    [userId]
+  )
+  return new Map(rows.map((row) => [row.sessionId, row.id]))
+}
+
+export async function getSyncCursor(userId: string, sessionId: string): Promise<string | undefined> {
   const db = await getDb()
 
   const result = await db.select<{ id: string }[]>(
-    `SELECT id FROM t_message WHERE user_id = ? AND session_id = ? ORDER BY created_at DESC LIMIT 1`,
+    'SELECT since_msg_id AS id FROM t_message_sync WHERE user_id = ? AND session_id = ?',
     [userId, sessionId]
   )
 
-  return result[0]?.id ?? null
+  return result[0]?.id
+}
+
+export async function advanceSyncCursor(userId: string, sessionId: string, id: string): Promise<void> {
+  const db = await getDb()
+  await db.execute(
+    `INSERT INTO t_message_sync (user_id, session_id, since_msg_id) VALUES (?, ?, ?)
+     ON CONFLICT(user_id, session_id) DO UPDATE SET since_msg_id = excluded.since_msg_id
+     WHERE excluded.since_msg_id > t_message_sync.since_msg_id`,
+    [userId, sessionId, id]
+  )
 }
 
 /**
  * 更新消息本地扩展字段
  */
-export async function updateMessageLocalExt(id: string, localExt: string): Promise<void> {
+export async function updateMessageLocalExt(userId: string, id: string, localExt: string): Promise<void> {
   const db = await getDb()
-  await db.execute('UPDATE t_message SET local_ext = ? WHERE id = ?', [localExt, id])
+  await db.execute('UPDATE t_message SET local_ext = ? WHERE user_id = ? AND id = ?', [localExt, userId, id])
 }

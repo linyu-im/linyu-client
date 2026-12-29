@@ -84,288 +84,278 @@
   </div>
 </template>
 <script setup lang="tsx">
-  defineOptions({ name: 'message' })
-  import { useChatStore } from '@/stores/chat/chat'
-  import { useChatDetachedStore } from '@/stores/chat/chatDetached'
-  import { useMessageDbStore } from '@/stores/message/messageDb'
-  import { useMessageRemindStore } from '@/stores/message/messageRemind'
-  import ChatSession from '@/components/Chat/ChatSession.vue'
-  import ContactsSearchPopover from '@/components/Contacts/ContactsSearchPopover.vue'
-  import CreateGroupModal from '@/components/Modal/CreateGroupModal.vue'
-  import { Chat } from '@/types/api/chat'
-  import { Message } from '@/types/api/message'
-  import { formatTime } from '@/utils/common/time'
-  import { formatCallRecordSummary } from '@/utils/message/callRecord'
-  import { createAddContactsWindow, createChatSessionWindow, hasChatSessionWindow } from '@/utils/desktop/window'
-  import { useI18n } from 'vue-i18n'
+defineOptions({ name: 'message' })
+import { useChatStore } from '@/stores/chat/chat'
+import { useChatDetachedStore } from '@/stores/chat/chatDetached'
+import { useMessageDbStore } from '@/stores/message/messageDb'
+import ChatSession from '@/components/Chat/ChatSession.vue'
+import ContactsSearchPopover from '@/components/Contacts/ContactsSearchPopover.vue'
+import CreateGroupModal from '@/components/Modal/CreateGroupModal.vue'
+import { Chat } from '@/types/api/chat'
+import { Message } from '@/types/api/message'
+import { formatTime } from '@/utils/common/time'
+import { formatCallRecordSummary } from '@/utils/message/callRecord'
+import { createAddContactsWindow, createChatSessionWindow, hasChatSessionWindow } from '@/utils/desktop/window'
+import { useI18n } from 'vue-i18n'
 
-  const { t } = useI18n()
-  const chatStore = useChatStore()
-  const chatDetachedStore = useChatDetachedStore()
-  const messageDbStore = useMessageDbStore()
-  const messageRemindStore = useMessageRemindStore()
-  const chatSessionRef = ref<InstanceType<typeof ChatSession> | null>(null)
-  const showCreateGroupModal = ref(false)
-  const messagePageActive = ref(true)
+const { t } = useI18n()
+const chatStore = useChatStore()
+const chatDetachedStore = useChatDetachedStore()
+const messageDbStore = useMessageDbStore()
+const chatSessionRef = ref<InstanceType<typeof ChatSession> | null>(null)
+const showCreateGroupModal = ref(false)
+const messagePageActive = ref(true)
 
-  const addMenuOptions = computed(() => [
-    { label: () => t('message.addMenu.addContact'), key: 'addContact' },
-    { label: () => t('message.addMenu.createGroup'), key: 'createGroup' }
-  ])
+const addMenuOptions = computed(() => [
+  { label: () => t('message.addMenu.addContact'), key: 'addContact' },
+  { label: () => t('message.addMenu.createGroup'), key: 'createGroup' }
+])
 
-  const onAddMenuSelect = (key: string) => {
-    switch (key) {
-      case 'addContact':
-        createAddContactsWindow()
-        break
-      case 'createGroup':
-        showCreateGroupModal.value = true
-        break
-    }
+const onAddMenuSelect = (key: string) => {
+  switch (key) {
+    case 'addContact':
+      createAddContactsWindow()
+      break
+    case 'createGroup':
+      showCreateGroupModal.value = true
+      break
   }
+}
 
-  const contextMenuShow = ref(false)
-  const contextMenuX = ref(0)
-  const contextMenuY = ref(0)
-  const contextMenuTarget = ref<Chat | null>(null)
+const contextMenuShow = ref(false)
+const contextMenuX = ref(0)
+const contextMenuY = ref(0)
+const contextMenuTarget = ref<Chat | null>(null)
 
-  const contextMenuOptions = computed(() => {
-    const item = contextMenuTarget.value
-    if (!item) return []
-    return [
-      {
-        label: () => t(item.peerIsTop ? 'message.contextMenu.cancelTop' : 'message.contextMenu.top'),
-        key: 'toggleTop'
-      },
-      {
-        label: () => t('message.contextMenu.markRead'),
-        key: 'markRead',
-        disabled: item.unreadNum === 0
-      },
-      {
-        label: () => t(item.peerIsMute ? 'message.contextMenu.cancelMute' : 'message.contextMenu.mute'),
-        key: 'toggleMute'
-      },
-      {
-        label: () => t('message.contextMenu.independentWindow'),
-        key: 'independentWindow'
-      },
-      { type: 'divider' as const, key: 'd2' },
-      {
-        label: () => t('message.contextMenu.delete'),
-        key: 'delete',
-        props: { class: 'menu-item--danger' }
-      }
-    ]
+const contextMenuOptions = computed(() => {
+  const item = contextMenuTarget.value
+  if (!item) return []
+  return [
+    {
+      label: () => t(item.peerIsTop ? 'message.contextMenu.cancelTop' : 'message.contextMenu.top'),
+      key: 'toggleTop'
+    },
+    {
+      label: () => t('message.contextMenu.markRead'),
+      key: 'markRead',
+      disabled: item.unreadNum === 0
+    },
+    {
+      label: () => t(item.peerIsMute ? 'message.contextMenu.cancelMute' : 'message.contextMenu.mute'),
+      key: 'toggleMute'
+    },
+    {
+      label: () => t('message.contextMenu.independentWindow'),
+      key: 'independentWindow'
+    },
+    { type: 'divider' as const, key: 'd2' },
+    {
+      label: () => t('message.contextMenu.delete'),
+      key: 'delete',
+      props: { class: 'menu-item--danger' }
+    }
+  ]
+})
+
+const onContextMenu = (e: MouseEvent, item: Chat) => {
+  e.preventDefault()
+  contextMenuTarget.value = item
+  contextMenuX.value = e.clientX
+  contextMenuY.value = e.clientY
+  nextTick(() => {
+    contextMenuShow.value = true
   })
+}
 
-  const onContextMenu = (e: MouseEvent, item: Chat) => {
+const onContextMenuClickoutside = () => {
+  contextMenuShow.value = false
+}
+
+const onGlobalWheel = (e: WheelEvent) => {
+  if (contextMenuShow.value) {
     e.preventDefault()
-    contextMenuTarget.value = item
-    contextMenuX.value = e.clientX
-    contextMenuY.value = e.clientY
-    nextTick(() => {
-      contextMenuShow.value = true
-    })
-  }
-
-  const onContextMenuClickoutside = () => {
     contextMenuShow.value = false
   }
+}
 
-  const onGlobalWheel = (e: WheelEvent) => {
-    if (contextMenuShow.value) {
-      e.preventDefault()
-      contextMenuShow.value = false
-    }
-  }
-
-  watch(contextMenuShow, (show) => {
-    if (show) {
-      document.addEventListener('wheel', onGlobalWheel, { passive: false })
-    } else {
-      document.removeEventListener('wheel', onGlobalWheel)
-    }
-  })
-
-  onBeforeUnmount(() => {
+watch(contextMenuShow, (show) => {
+  if (show) {
+    document.addEventListener('wheel', onGlobalWheel, { passive: false })
+  } else {
     document.removeEventListener('wheel', onGlobalWheel)
-  })
+  }
+})
 
-  const onContextMenuSelect = (key: string) => {
-    contextMenuShow.value = false
-    const item = contextMenuTarget.value
-    if (!item) return
-    switch (key) {
-      case 'toggleTop':
-        onToggleTop(item)
-        break
-      case 'markRead':
-        onMarkRead(item)
-        break
-      case 'toggleMute':
-        onToggleMute(item)
-        break
-      case 'independentWindow':
-        onIndependentWindow(item)
-        break
-      case 'delete':
-        onDelete(item)
-        break
+onBeforeUnmount(() => {
+  document.removeEventListener('wheel', onGlobalWheel)
+})
+
+const onContextMenuSelect = (key: string) => {
+  contextMenuShow.value = false
+  const item = contextMenuTarget.value
+  if (!item) return
+  switch (key) {
+    case 'toggleTop':
+      onToggleTop(item)
+      break
+    case 'markRead':
+      onMarkRead(item)
+      break
+    case 'toggleMute':
+      onToggleMute(item)
+      break
+    case 'independentWindow':
+      onIndependentWindow(item)
+      break
+    case 'delete':
+      onDelete(item)
+      break
+  }
+}
+
+const onToggleTop = (item: Chat) => {
+  chatStore.toggleTop(item.id, !item.peerIsTop)
+}
+
+const onMarkRead = (item: Chat) => {
+  chatStore.markRead(item.id)
+}
+
+const onToggleMute = (item: Chat) => {
+  chatStore.toggleMute(item.id, !item.peerIsMute)
+}
+
+const onIndependentWindow = (item: Chat) => {
+  chatStore.detachChat(item.id)
+  createChatSessionWindow(item)
+}
+
+const onDelete = (item: Chat) => {
+  if (chatStore.selectedChatId === item.id) {
+    chatStore.clearSelectedChatId()
+  }
+  chatStore.attachChat(item.id)
+  chatStore.removeItem(item.id)
+}
+
+const toShowChatMessage = (msg: Message | null) => {
+  if (!msg) return <span />
+  switch (msg.msgType) {
+    case 'text':
+      return <span class="text-[var(--text-secondary-color)] text-12px truncate">{msg.content.text}</span>
+    case 'image':
+      return <span class="text-[var(--text-secondary-color)] text-12px truncate">[{t('message.msgType.image')}]</span>
+    case 'video':
+      return <span class="text-[var(--text-secondary-color)] text-12px truncate">[{t('message.msgType.video')}]</span>
+    case 'file':
+      return (
+        <span class="text-[var(--text-secondary-color)] text-12px truncate">
+          [{t('message.msgType.file')}] {msg.content.fileName}
+        </span>
+      )
+    case 'cloud_share': {
+      const files = msg.content.files || []
+      const firstName = files[0]?.shareName || ''
+      const previewName =
+        files.length > 1 ? t('message.cloudShare.multiName', { name: firstName, count: files.length }) : firstName
+      return (
+        <span class="text-[var(--text-secondary-color)] text-12px truncate">
+          [{t('message.msgType.cloud_share')}] {previewName}
+        </span>
+      )
     }
+    case 'ecard':
+      return (
+        <span class="text-[var(--text-secondary-color)] text-12px truncate">
+          [{t('message.msgType.ecard')}] {msg.content.userName}
+        </span>
+      )
+    case 'voice':
+      return <span class="text-[var(--text-secondary-color)] text-12px truncate">[{t('message.msgType.voice')}]</span>
+    case 'sticker':
+      return (
+        <span class="text-[var(--text-secondary-color)] text-12px truncate">
+          [{t('message.msgType.sticker')}] {msg.content.stickerName}
+        </span>
+      )
+    case 'call_record':
+      return (
+        <span class="text-[var(--text-secondary-color)] text-12px truncate">
+          {formatCallRecordSummary(msg.content, t, { withType: true })}
+        </span>
+      )
+    default:
+      return <span class="text-[var(--text-secondary-color)] text-12px truncate">[{t('message.msgType.unknown')}]</span>
   }
+}
 
-  const onToggleTop = (item: Chat) => {
-    chatStore.toggleTop(item.id, !item.peerIsTop)
-  }
+const activeChat = computed(() => {
+  const id = chatStore.selectedChatId
+  if (!id || chatStore.isDetachedChat(id)) return null
+  return chatStore.chatList.find((item) => item.id === id) ?? null
+})
 
-  const onMarkRead = (item: Chat) => {
-    chatStore.markRead(item.id)
-  }
+const hasActiveChat = computed(() => Boolean(activeChat.value))
 
-  const onToggleMute = (item: Chat) => {
-    chatStore.toggleMute(item.id, !item.peerIsMute)
-  }
+watch(
+  () => [chatStore.selectedChatId, chatDetachedStore.detachedChatIds] as const,
+  () => {
+    chatStore.reportActiveSessions(messagePageActive.value)
+  },
+  { deep: true }
+)
 
-  const onIndependentWindow = (item: Chat) => {
-    chatStore.detachChat(item.id)
-    createChatSessionWindow(item)
-  }
+const onSelectChat = (item: Chat) => {
+  hasChatSessionWindow(item.id).then((exists) => {
+    if (exists) {
+      chatStore.detachChat(item.id)
+      createChatSessionWindow(item)
+      return
+    }
 
-  const onDelete = (item: Chat) => {
+    // 窗口已关但 detached 残留时清掉，再按普通会话选中
+    chatStore.attachChat(item.id)
+
     if (chatStore.selectedChatId === item.id) {
       chatStore.clearSelectedChatId()
+      return
     }
-    chatStore.attachChat(item.id)
-    chatStore.removeItem(item.id)
-  }
+    chatStore.setSelectedChatId(item.id)
+  })
+}
 
-  const toShowChatMessage = (msg: Message | null) => {
-    if (!msg) return <span />
-    switch (msg.msgType) {
-      case 'text':
-        return <span class="text-[var(--text-secondary-color)] text-12px truncate">{msg.content.text}</span>
-      case 'image':
-        return <span class="text-[var(--text-secondary-color)] text-12px truncate">[{t('message.msgType.image')}]</span>
-      case 'video':
-        return <span class="text-[var(--text-secondary-color)] text-12px truncate">[{t('message.msgType.video')}]</span>
-      case 'file':
-        return (
-          <span class="text-[var(--text-secondary-color)] text-12px truncate">
-            [{t('message.msgType.file')}] {msg.content.fileName}
-          </span>
-        )
-      case 'cloud_share': {
-        const files = msg.content.files || []
-        const firstName = files[0]?.shareName || ''
-        const previewName =
-          files.length > 1 ? t('message.cloudShare.multiName', { name: firstName, count: files.length }) : firstName
-        return (
-          <span class="text-[var(--text-secondary-color)] text-12px truncate">
-            [{t('message.msgType.cloud_share')}] {previewName}
-          </span>
-        )
-      }
-      case 'ecard':
-        return (
-          <span class="text-[var(--text-secondary-color)] text-12px truncate">
-            [{t('message.msgType.ecard')}] {msg.content.userName}
-          </span>
-        )
-      case 'voice':
-        return <span class="text-[var(--text-secondary-color)] text-12px truncate">[{t('message.msgType.voice')}]</span>
-      case 'sticker':
-        return (
-          <span class="text-[var(--text-secondary-color)] text-12px truncate">
-            [{t('message.msgType.sticker')}] {msg.content.stickerName}
-          </span>
-        )
-      case 'call_record':
-        return (
-          <span class="text-[var(--text-secondary-color)] text-12px truncate">
-            {formatCallRecordSummary(msg.content, t, { withType: true })}
-          </span>
-        )
-      default:
-        return (
-          <span class="text-[var(--text-secondary-color)] text-12px truncate">[{t('message.msgType.unknown')}]</span>
-        )
+const reloadActiveChatMessages = () => {
+  if (!hasActiveChat.value) return
+  nextTick(() => {
+    chatSessionRef.value?.reloadMessages()
+  })
+}
+
+watch(
+  () => messageDbStore.syncingMessages,
+  (syncing, prevSyncing) => {
+    if (prevSyncing && !syncing) {
+      reloadActiveChatMessages()
     }
   }
+)
 
-  const activeChat = computed(() => {
-    const id = chatStore.selectedChatId
-    if (!id || chatStore.isDetachedChat(id)) return null
-    return chatStore.chatList.find((item) => item.id === id) ?? null
+onMounted(() => {
+  chatStore.loadList(true).then(() => {
+    chatStore.reportActiveSessions(messagePageActive.value)
   })
+})
 
-  const hasActiveChat = computed(() => Boolean(activeChat.value))
+onActivated(() => {
+  messagePageActive.value = true
+  chatStore.reportActiveSessions(true)
+  chatStore.loadList()
+})
 
-  watch(
-    () => [chatStore.selectedChatId, chatDetachedStore.detachedChatIds] as const,
-    () => {
-      chatStore.reportActiveSessions(messagePageActive.value)
-    },
-    { deep: true }
-  )
-
-  const onSelectChat = (item: Chat) => {
-    hasChatSessionWindow(item.id).then((exists) => {
-      if (exists) {
-        chatStore.detachChat(item.id)
-        createChatSessionWindow(item)
-        return
-      }
-
-      // 窗口已关但 detached 残留时清掉，再按普通会话选中
-      chatStore.attachChat(item.id)
-
-      if (chatStore.selectedChatId === item.id) {
-        chatStore.clearSelectedChatId()
-        return
-      }
-      chatStore.setSelectedChatId(item.id)
-    })
-  }
-
-  const reloadActiveChatMessages = () => {
-    if (!hasActiveChat.value) return
-    nextTick(() => {
-      chatSessionRef.value?.reloadMessages()
-    })
-  }
-
-  watch(
-    () => messageDbStore.syncingMessages,
-    (syncing, prevSyncing) => {
-      if (prevSyncing && !syncing) {
-        reloadActiveChatMessages()
-      }
-    }
-  )
-
-  onMounted(() => {
-    chatStore.loadList(true).then(() => {
-      chatStore.reportActiveSessions(messagePageActive.value)
-    })
-  })
-
-  onActivated(() => {
-    messagePageActive.value = true
-    chatStore.reportActiveSessions(true)
-    // 从其它 Tab 回来时，若仍选中会话，补已读（离开期间 isChatActive 为 false 会累计未读）
-    if (chatStore.selectedChatId && !chatStore.isDetachedChat(chatStore.selectedChatId)) {
-      void chatStore.markRead(chatStore.selectedChatId).then(() => {
-        messageRemindStore.syncFromChatList()
-      })
-    }
-    chatStore.loadList()
-  })
-
-  onDeactivated(() => {
-    messagePageActive.value = false
-    chatStore.reportActiveSessions(false)
-  })
+onDeactivated(() => {
+  messagePageActive.value = false
+  chatStore.reportActiveSessions(false)
+})
 </script>
 <style scoped lang="scss">
   .message {

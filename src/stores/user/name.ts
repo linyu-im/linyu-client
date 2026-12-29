@@ -19,7 +19,7 @@ export const useNameStore = defineStore('name', () => {
   }
 
   const bumpRefresh = (key: string) => {
-    lastRefresh.set(key, Date.now())
+    lastRefresh.set(key, (lastRefresh.get(key) ?? 0) + 1)
   }
 
   const cacheGet = (key: string) => {
@@ -92,13 +92,14 @@ export const useNameStore = defineStore('name', () => {
     const pending = inflight.get(key)
     if (pending) return pending
 
-    const task = fetchRemoteName(type, id, normalizedGroupId)
+    const task: Promise<string> = fetchRemoteName(type, id, normalizedGroupId)
       .then((name) => {
+        if (inflight.get(key) !== task) return cacheGet(key) ?? inflight.get(key) ?? ''
         if (name) cacheSet(key, name)
         return name
       })
       .finally(() => {
-        inflight.delete(key)
+        if (inflight.get(key) === task) inflight.delete(key)
       })
 
     inflight.set(key, task)
@@ -135,15 +136,9 @@ export const useNameStore = defineStore('name', () => {
     const prefix = `user:${userId}`
     const keysToBump = new Set<string>([prefix])
 
-    for (const key of nameCache.keys()) {
-      if (key === prefix || key.startsWith(`${prefix}:g:`)) {
-        keysToBump.add(key)
-      }
-    }
-
-    for (const key of lastRefresh.keys()) {
-      if (key === prefix || key.startsWith(`${prefix}:g:`)) {
-        keysToBump.add(key)
+    for (const source of [nameCache, inflight, lastRefresh]) {
+      for (const key of source.keys()) {
+        if (key.startsWith(`${prefix}:g:`)) keysToBump.add(key)
       }
     }
 

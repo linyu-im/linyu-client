@@ -14,24 +14,23 @@ export const useWebSocketStore = defineStore('websocket', {
     lastServerMessage: null as Message | null
   }),
   actions: {
-    receiveMsg(msg: Message | null) {
-      if (!msg) return
+    async receiveMsg(msg: Message | null) {
+      if (!msg?.id || !msg.sessionId) return
+      const currentUserId = useUserStore().authInfo.userId
+      const inserted = await useMessageDbStore().insertIncomingMessage(msg)
+      if (!inserted || currentUserId !== useUserStore().authInfo.userId) return
 
       // 通知 Chat 页同步消息列表
       useChatStore().onReceiveMessage(msg)
 
-      // 保存消息到本地数据库
-      useMessageDbStore().saveMessages([msg])
-
       // 保存消息到消息提醒列表
       useMessageRemindStore().pushFromMessage(msg)
 
-      const currentUserId = useUserStore().authInfo.userId
-      if (msg.fromId === currentUserId) {
-        const pending = useSendingMessagesStore().getMessages(msg.toId)
-        // 如果消息正在发送，则不处理
-        if (pending.some((item) => item.status === 'sending')) {
-          return
+      if (msg.fromId === currentUserId && msg.clientMsgId && msg.status !== 'failed') {
+        const sending = useSendingMessagesStore()
+        const pending = sending.getMessages(msg.toId)
+        if (pending.some((item) => item.id === msg.clientMsgId && item.sessionId === msg.sessionId)) {
+          sending.removeMessage(msg.toId, msg.clientMsgId)
         }
       }
 

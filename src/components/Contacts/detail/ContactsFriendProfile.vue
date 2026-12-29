@@ -150,263 +150,266 @@
 </template>
 
 <script setup lang="ts">
-  import { useOverflowTooltip } from '@/composables/useOverflowTooltip'
-  import { avCallApi, contactsApi } from '@/api'
-  import { SceneType } from '@/constants/common'
-  import { useHomeTabStore } from '@/stores/app/homeTab'
-  import { useForwardMessageModal } from '@/composables/useForwardMessageModal'
-  import { useChatStore } from '@/stores/chat/chat'
-  import { useNameStore } from '@/stores/user/name'
-  import { usePeerInfoStore } from '@/stores/user/peerInfo'
-  import { useUserStore } from '@/stores/user/user'
-  import type { Message } from '@/types/api/message'
-  import type { User } from '@/types/api/user'
-  import { ensureLivekitEnabled, isLivekitDisabledError, livekitErrorI18nKey } from '@/services/livekitCall'
-  import { createCallWindow } from '@/utils/desktop/window'
-  import { buildSessionId } from '@/utils/message/session'
-  import type { InputInst } from 'naive-ui'
-  import type { CSSProperties } from 'vue'
-  import { useI18n } from 'vue-i18n'
+import { useOverflowTooltip } from '@/composables/useOverflowTooltip'
+import { avCallApi, contactsApi } from '@/api'
+import { SceneType } from '@/constants/common'
+import { useHomeTabStore } from '@/stores/app/homeTab'
+import { useForwardMessageModal } from '@/composables/useForwardMessageModal'
+import { useChatStore } from '@/stores/chat/chat'
+import { useNameStore } from '@/stores/user/name'
+import { usePeerInfoStore } from '@/stores/user/peerInfo'
+import { useUserStore } from '@/stores/user/user'
+import type { Message } from '@/types/api/message'
+import type { User } from '@/types/api/user'
+import { ensureLivekitEnabled, isLivekitDisabledError, livekitErrorI18nKey } from '@/services/livekitCall'
+import { createCallWindow } from '@/utils/desktop/window'
+import { buildSessionId } from '@/utils/message/session'
+import type { InputInst } from 'naive-ui'
+import type { CSSProperties } from 'vue'
+import { useI18n } from 'vue-i18n'
 
-  const signatureTooltipStyle: CSSProperties = {
-    maxWidth: '360px',
-    whiteSpace: 'normal',
-    wordBreak: 'break-word',
-    lineHeight: '1.2'
-  }
+const signatureTooltipStyle: CSSProperties = {
+  maxWidth: '360px',
+  whiteSpace: 'normal',
+  wordBreak: 'break-word',
+  lineHeight: '1.2'
+}
 
-  const props = defineProps<{
-    userId: string
-  }>()
+const props = defineProps<{
+  userId: string
+}>()
 
-  const emit = defineEmits<{
-    remarkUpdated: [payload: { peerId: string; remark: string }]
-    tagUpdated: [payload: { peerId: string; tag: string }]
-  }>()
+const emit = defineEmits<{
+  remarkUpdated: [payload: { peerId: string; remark: string }]
+  tagUpdated: [payload: { peerId: string; tag: string }]
+}>()
 
-  const { t } = useI18n()
-  const peerInfoStore = usePeerInfoStore()
-  const homeTabStore = useHomeTabStore()
-  const userStore = useUserStore()
-  const chatStore = useChatStore()
-  const nameStore = useNameStore()
-  const { openForwardMessageModal } = useForwardMessageModal()
+const { t } = useI18n()
+const peerInfoStore = usePeerInfoStore()
+const homeTabStore = useHomeTabStore()
+const userStore = useUserStore()
+const chatStore = useChatStore()
+const nameStore = useNameStore()
+const { openForwardMessageModal } = useForwardMessageModal()
 
-  const sendingMessage = ref(false)
-  const callStarting = ref(false)
+const sendingMessage = ref(false)
+const callStarting = ref(false)
 
-  const userInfo = computed(() => peerInfoStore.read(props.userId, 'user') as User | null)
-  const loading = computed(() => !!props.userId && !userInfo.value)
-  const remarkEditing = ref(false)
-  const remarkDraft = ref('')
-  const remarkSaving = ref(false)
-  const remarkInputRef = ref<InputInst | null>(null)
-  const tagEditing = ref(false)
-  const tagDraft = ref('')
-  const tagSaving = ref(false)
-  const tagInputRef = ref<InputInst | null>(null)
+const userInfo = computed(() => peerInfoStore.read(props.userId, 'user') as User | null)
+const loading = computed(() => !!props.userId && !userInfo.value)
+const remarkEditing = ref(false)
+const remarkDraft = ref('')
+const remarkSaving = ref(false)
+const remarkInputRef = ref<InputInst | null>(null)
+const tagEditing = ref(false)
+const tagDraft = ref('')
+const tagSaving = ref(false)
+const tagInputRef = ref<InputInst | null>(null)
 
-  watch(
-    () => props.userId,
-    (userId) => {
-      remarkEditing.value = false
-      tagEditing.value = false
-      if (!userId) return
-      peerInfoStore.get(userId, 'user')
-    },
-    { immediate: true }
-  )
-
-  const accountText = computed(() => userInfo.value?.account ?? '')
-
-  const remarkText = computed(() => userInfo.value?.remark?.trim() ?? '')
-  const remarkIsPlaceholder = computed(() => !remarkText.value)
-
-  const startRemarkEdit = () => {
-    if (remarkEditing.value || remarkSaving.value) return
-    tagEditing.value = false
-    remarkDraft.value = remarkText.value
-    remarkEditing.value = true
-    nextTick(() => remarkInputRef.value?.focus())
-  }
-
-  const commitRemark = () => {
-    if (!remarkEditing.value || remarkSaving.value) return
-
-    const next = remarkDraft.value.trim()
+watch(
+  () => props.userId,
+  (userId) => {
     remarkEditing.value = false
-
-    if (!userInfo.value || next === remarkText.value) return
-
-    remarkSaving.value = true
-    contactsApi
-      .updateRemark({ peerId: props.userId, remark: next })
-      .then((res) => {
-        if (res.code === 0) {
-          peerInfoStore.patchUser(props.userId, { remark: next })
-          chatStore.patchPeerRemark(props.userId, next)
-          nameStore.invalidateUserNames(props.userId)
-          const displayName = next || userInfo.value?.username?.trim() || ''
-          if (displayName) {
-            nameStore.setCachedName('user', props.userId, displayName)
-          }
-          emit('remarkUpdated', { peerId: props.userId, remark: next })
-          return
-        }
-        window.$message.error(res.msg)
-      })
-      .finally(() => {
-        remarkSaving.value = false
-      })
-  }
-
-  const tagText = computed(() => userInfo.value?.tag?.trim() ?? '')
-  const tagIsPlaceholder = computed(() => !tagText.value)
-
-  const startTagEdit = () => {
-    if (tagEditing.value || tagSaving.value) return
-    remarkEditing.value = false
-    tagDraft.value = tagText.value
-    tagEditing.value = true
-    nextTick(() => tagInputRef.value?.focus())
-  }
-
-  const commitTag = () => {
-    if (!tagEditing.value || tagSaving.value) return
-
-    const next = tagDraft.value.trim()
     tagEditing.value = false
+    if (!userId) return
+    peerInfoStore.get(userId, 'user')
+  },
+  { immediate: true }
+)
 
-    if (!userInfo.value || next === tagText.value) return
+const accountText = computed(() => userInfo.value?.account ?? '')
 
-    tagSaving.value = true
-    contactsApi
-      .updateTag({ peerId: props.userId, tag: next })
-      .then((res) => {
-        if (res.code === 0) {
-          peerInfoStore.patchUser(props.userId, { tag: next })
-          emit('tagUpdated', { peerId: props.userId, tag: next })
-          return
+const remarkText = computed(() => userInfo.value?.remark?.trim() ?? '')
+const remarkIsPlaceholder = computed(() => !remarkText.value)
+
+const startRemarkEdit = () => {
+  if (remarkEditing.value || remarkSaving.value) return
+  tagEditing.value = false
+  remarkDraft.value = remarkText.value
+  remarkEditing.value = true
+  nextTick(() => remarkInputRef.value?.focus())
+}
+
+const commitRemark = () => {
+  if (!remarkEditing.value || remarkSaving.value) return
+
+  const next = remarkDraft.value.trim()
+  remarkEditing.value = false
+
+  if (!userInfo.value || next === remarkText.value) return
+
+  const { userId } = props
+  const displayName = next || userInfo.value.username?.trim() || ''
+  remarkSaving.value = true
+  contactsApi
+    .updateRemark({ peerId: userId, remark: next })
+    .then((res) => {
+      if (res.code === 0) {
+        peerInfoStore.patchUser(userId, { remark: next })
+        chatStore.patchPeerRemark(userId, next)
+        nameStore.invalidateUserNames(userId)
+        if (displayName) {
+          nameStore.setCachedName('user', userId, displayName)
         }
-        window.$message.error(res.msg)
-      })
-      .finally(() => {
-        tagSaving.value = false
-      })
-  }
-
-  const signatureText = computed(() => userInfo.value?.signature?.trim() ?? '')
-  const { bindTargetRef: bindSignatureOverflowRef, isOverflow: isSignatureOverflow } = useOverflowTooltip([
-    signatureText,
-    loading
-  ])
-
-  const locationText = computed(() => {
-    const info = userInfo.value
-    if (!info) return ''
-    return info.location?.trim() || info.moment?.location?.trim() || ''
-  })
-
-  const emotionName = computed(() => userInfo.value?.emotionName?.trim() ?? '')
-  const emotionUrl = computed(() => userInfo.value?.emotionUrl ?? '')
-
-  const momentThumbs = computed(() => {
-    const media = userInfo.value?.moment?.mediaType
-    if (!media?.length) return []
-    return media
-      .filter((item) => item.mediaType === 'img')
-      .sort((a, b) => a.sort - b.sort)
-      .map((item) => item.thumbUrl || item.url)
-      .slice(0, 4)
-  })
-
-  const genderLabel = computed(() => {
-    const g = userInfo.value?.gender?.trim()
-    if (!g) return ''
-    if (g === '女' || g.toLowerCase() === 'female' || g === 'F') return t('contacts.gender.female')
-    if (g === '男' || g.toLowerCase() === 'male' || g === 'M') return t('contacts.gender.male')
-    return g
-  })
-
-  const showGender = computed(() => !!genderLabel.value)
-
-  const genderClass = computed(() => {
-    const g = userInfo.value?.gender?.trim().toLowerCase()
-    if (g === '女' || g === 'female' || g === 'f') return 'is-female'
-    if (g === '男' || g === 'male' || g === 'm') return 'is-male'
-    return ''
-  })
-
-  const genderIconHref = computed(() => {
-    if (genderClass.value === 'is-male') return '#male'
-    if (genderClass.value === 'is-female') return '#female'
-    return ''
-  })
-
-  const showMetaRow = computed(() => !!emotionName.value || showGender.value || !!locationText.value)
-
-  const shareMessage = computed<Message | null>(() => {
-    if (!userInfo.value) return null
-    return {
-      id: `share-${userInfo.value.id}`,
-      sessionId: '',
-      fromId: userInfo.value.id,
-      toId: '',
-      msgType: 'ecard',
-      content: {
-        userId: userInfo.value.id,
-        userName: userInfo.value.username
-      },
-      isShowTime: false,
-      sceneType: SceneType.User,
-      createdAt: '',
-      updatedAt: ''
-    }
-  })
-
-  const onShare = () => {
-    if (!shareMessage.value) return
-    openForwardMessageModal(shareMessage.value)
-  }
-
-  const onStartAudioCall = () => {
-    if (callStarting.value || !props.userId) return
-    callStarting.value = true
-    ensureLivekitEnabled()
-      .then(() => avCallApi.inviteUser({ userId: props.userId, callType: 'audio' }))
-      .then((res) => {
-        if (res.code === 0 && res.data?.sessionId) {
-          const displayName = userInfo.value?.remark?.trim() || userInfo.value?.username?.trim() || props.userId
-          const chatSessionId = buildSessionId(props.userId, SceneType.User, userStore.authInfo.userId)
-          void createCallWindow({
-            mode: 'audio',
-            callType: 'audio',
-            sessionId: res.data.sessionId,
-            sceneType: 'user',
-            peerId: props.userId,
-            displayName,
-            chatSessionId
-          })
-          return
-        }
-        window.$message.error(res.msg)
-      })
-      .catch((error) => {
-        window.$message.error(t(isLivekitDisabledError(error) ? 'audioVideoCall.disabled' : livekitErrorI18nKey(error)))
-      })
-      .finally(() => {
-        callStarting.value = false
-      })
-  }
-
-  const onSendMessage = () => {
-    if (sendingMessage.value || !props.userId) return
-
-    sendingMessage.value = true
-    homeTabStore.openMessageWithPeer(props.userId, SceneType.User).finally(() => {
-      sendingMessage.value = false
+        emit('remarkUpdated', { peerId: userId, remark: next })
+        return
+      }
+      window.$message.error(res.msg)
     })
+    .finally(() => {
+      remarkSaving.value = false
+    })
+}
+
+const tagText = computed(() => userInfo.value?.tag?.trim() ?? '')
+const tagIsPlaceholder = computed(() => !tagText.value)
+
+const startTagEdit = () => {
+  if (tagEditing.value || tagSaving.value) return
+  remarkEditing.value = false
+  tagDraft.value = tagText.value
+  tagEditing.value = true
+  nextTick(() => tagInputRef.value?.focus())
+}
+
+const commitTag = () => {
+  if (!tagEditing.value || tagSaving.value) return
+
+  const next = tagDraft.value.trim()
+  tagEditing.value = false
+
+  if (!userInfo.value || next === tagText.value) return
+
+  const { userId } = props
+  tagSaving.value = true
+  contactsApi
+    .updateTag({ peerId: userId, tag: next })
+    .then((res) => {
+      if (res.code === 0) {
+        peerInfoStore.patchUser(userId, { tag: next })
+        emit('tagUpdated', { peerId: userId, tag: next })
+        return
+      }
+      window.$message.error(res.msg)
+    })
+    .finally(() => {
+      tagSaving.value = false
+    })
+}
+
+const signatureText = computed(() => userInfo.value?.signature?.trim() ?? '')
+const { bindTargetRef: bindSignatureOverflowRef, isOverflow: isSignatureOverflow } = useOverflowTooltip([
+  signatureText,
+  loading
+])
+
+const locationText = computed(() => {
+  const info = userInfo.value
+  if (!info) return ''
+  return info.location?.trim() || info.moment?.location?.trim() || ''
+})
+
+const emotionName = computed(() => userInfo.value?.emotionName?.trim() ?? '')
+const emotionUrl = computed(() => userInfo.value?.emotionUrl ?? '')
+
+const momentThumbs = computed(() => {
+  const media = userInfo.value?.moment?.mediaType
+  if (!media?.length) return []
+  return media
+    .filter((item) => item.mediaType === 'img')
+    .sort((a, b) => a.sort - b.sort)
+    .map((item) => item.thumbUrl || item.url)
+    .slice(0, 4)
+})
+
+const genderLabel = computed(() => {
+  const g = userInfo.value?.gender?.trim()
+  if (!g) return ''
+  if (g === '女' || g.toLowerCase() === 'female' || g === 'F') return t('contacts.gender.female')
+  if (g === '男' || g.toLowerCase() === 'male' || g === 'M') return t('contacts.gender.male')
+  return g
+})
+
+const showGender = computed(() => !!genderLabel.value)
+
+const genderClass = computed(() => {
+  const g = userInfo.value?.gender?.trim().toLowerCase()
+  if (g === '女' || g === 'female' || g === 'f') return 'is-female'
+  if (g === '男' || g === 'male' || g === 'm') return 'is-male'
+  return ''
+})
+
+const genderIconHref = computed(() => {
+  if (genderClass.value === 'is-male') return '#male'
+  if (genderClass.value === 'is-female') return '#female'
+  return ''
+})
+
+const showMetaRow = computed(() => !!emotionName.value || showGender.value || !!locationText.value)
+
+const shareMessage = computed<Message | null>(() => {
+  if (!userInfo.value) return null
+  return {
+    id: `share-${userInfo.value.id}`,
+    sessionId: '',
+    fromId: userInfo.value.id,
+    toId: '',
+    msgType: 'ecard',
+    content: {
+      userId: userInfo.value.id,
+      userName: userInfo.value.username
+    },
+    isShowTime: false,
+    sceneType: SceneType.User,
+    createdAt: '',
+    updatedAt: ''
   }
+})
+
+const onShare = () => {
+  if (!shareMessage.value) return
+  openForwardMessageModal(shareMessage.value)
+}
+
+const onStartAudioCall = () => {
+  if (callStarting.value || !props.userId) return
+  const { userId } = props
+  const displayName = userInfo.value?.remark?.trim() || userInfo.value?.username?.trim() || userId
+  const chatSessionId = buildSessionId(userId, SceneType.User, userStore.authInfo.userId)
+  callStarting.value = true
+  ensureLivekitEnabled()
+    .then(() => avCallApi.inviteUser({ userId, callType: 'audio' }))
+    .then((res) => {
+      if (res.code === 0 && res.data?.sessionId) {
+        void createCallWindow({
+          mode: 'audio',
+          callType: 'audio',
+          sessionId: res.data.sessionId,
+          sceneType: 'user',
+          peerId: userId,
+          displayName,
+          chatSessionId
+        })
+        return
+      }
+      window.$message.error(res.msg)
+    })
+    .catch((error) => {
+      window.$message.error(t(isLivekitDisabledError(error) ? 'audioVideoCall.disabled' : livekitErrorI18nKey(error)))
+    })
+    .finally(() => {
+      callStarting.value = false
+    })
+}
+
+const onSendMessage = () => {
+  if (sendingMessage.value || !props.userId) return
+
+  sendingMessage.value = true
+  homeTabStore.openMessageWithPeer(props.userId, SceneType.User).finally(() => {
+    sendingMessage.value = false
+  })
+}
 </script>
 
 <style scoped lang="scss">

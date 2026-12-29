@@ -1,16 +1,19 @@
 import { fetch } from '@tauri-apps/plugin-http'
-import { getServiceUrl } from '@/constants/network'
+import { getServiceUrl, HTTP_RESTORED_EVENT } from '@/constants/network'
 import { useUserStore } from '@/stores/user/user'
 import { useSystemSettingStore } from '@/stores/app/systemSetting'
 import i18n from '@/services/i18n'
 
 const t = i18n.global.t
+let transportFailureFor = ''
 
 export interface RequestConfig<T = any> {
   url: string
   method?: 'GET' | 'POST' | 'PUT' | 'DELETE'
   data?: T
   headers?: Record<string, string>
+  timeoutMs?: number
+  signal?: AbortSignal
 }
 
 export interface ApiResponse<T = any> {
@@ -24,12 +27,13 @@ function getToken(): string {
   return userStore.authInfo.token || ''
 }
 
-/** 仅已登录时处理 401 */
-function handleUnauthorized(code: number) {
-  if (code !== 401) return
+/** 后台补拉可能晚于切换账号结束，只处理当前登录的 401。 */
+function handleUnauthorized(code: number, requestToken: string) {
+  if (code !== 401 || getToken() !== requestToken) return
   const userStore = useUserStore()
   if (!userStore.authInfo.isLoggedIn && !userStore.authInfo.token) return
   void import('@/utils/auth/returnToLogin').then(({ returnToLogin }) => {
+    if (getToken() !== requestToken) return
     void returnToLogin({ reason: 'unauthorized' })
   })
 }
@@ -41,15 +45,23 @@ function getLang(): string {
 
 async function send<T = any>(config: RequestConfig): Promise<ApiResponse<T>> {
   const { url, method = 'GET', data, headers = {} } = config
-
+  const requestToken = headers.Authorization ?? getToken()
+  const controller = config.timeoutMs ? new AbortController() : undefined
+  const abort = () => controller?.abort()
+  const timeout = controller && setTimeout(abort, config.timeoutMs)
+  if (controller && config.signal) {
+    if (config.signal.aborted) abort()
+    else config.signal.addEventListener('abort', abort, { once: true })
+  }
   try {
     const response = await fetch(url, {
       method,
+      signal: controller?.signal ?? config.signal,
       body: data ? JSON.stringify(data) : undefined,
       headers: {
         'Content-Type': 'application/json; charset=utf-8',
         'Accept-Language': getLang(),
-        Authorization: getToken(),
+        Authorization: requestToken,
         ...headers
       }
     })
@@ -59,18 +71,32 @@ async function send<T = any>(config: RequestConfig): Promise<ApiResponse<T>> {
         code: response.status,
         msg: t('http.networkError')
       }
-      handleUnauthorized(failed.code)
+      handleUnauthorized(failed.code, requestToken)
       return failed
     }
 
     const result: ApiResponse<T> = await response.json()
-    handleUnauthorized(result.code)
+    handleUnauthorized(result.code, requestToken)
+    // 网络切换时系统不一定发出 online。仅用当前账号的首次成功响应唤醒断线重试。
+    if (requestToken && result.code === 0 && transportFailureFor === requestToken && getToken() === requestToken) {
+      transportFailureFor = ''
+      if (typeof window !== 'undefined') window.dispatchEvent?.(new Event(HTTP_RESTORED_EVENT))
+    }
     return result
-  } catch (_error: any) {
+  } catch (error: unknown) {
+    if (!config.signal?.aborted && requestToken && getToken() === requestToken) transportFailureFor = requestToken
+    // 仅原生发送命令能证明请求从未建立连接。断线、超时、代理回执丢失仍须核对。
+    const notDispatched =
+      error === 'LINYU_MESSAGE_NOT_DISPATCHED' &&
+      method === 'POST' &&
+      url.split('?')[0]?.endsWith('/api/basic/v1/message/send')
     return {
-      code: 1,
+      code: notDispatched ? -1 : 1,
       msg: t('http.networkError')
     }
+  } finally {
+    if (timeout !== undefined) clearTimeout(timeout)
+    config.signal?.removeEventListener('abort', abort)
   }
 }
 
@@ -289,10 +315,17 @@ export function get<T = any>(url: string, params?: Record<string, any>): Promise
   })
 }
 
-export function post<T = any, D = any>(url: string, data?: D): Promise<ApiResponse<T>> {
+export function post<T = any, D = any>(
+  url: string,
+  data?: D,
+  timeoutMs?: number,
+  signal?: AbortSignal
+): Promise<ApiResponse<T>> {
   return send<T>({
     url: buildUrl(url),
     method: 'POST',
+    timeoutMs,
+    signal,
     data
   })
 }

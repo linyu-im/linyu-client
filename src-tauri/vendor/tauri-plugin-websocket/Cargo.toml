@@ -1,0 +1,113 @@
+# Local fork of the crates.io 2.4.2 release. See README.md.
+
+[package]
+publish = false
+edition = "2021"
+rust-version = "1.77.2"
+name = "tauri-plugin-websocket"
+version = "2.4.2"
+authors = ["Tauri Programme within The Commons Conservancy"]
+build = "build.rs"
+links = "tauri-plugin-websocket"
+exclude = ["/examples"]
+autolib = false
+autobins = false
+autoexamples = false
+autotests = false
+autobenches = false
+description = "Expose a WebSocket server to your Tauri frontend."
+readme = "README.md"
+license = "Apache-2.0 OR MIT"
+repository = "https://github.com/tauri-apps/plugins-workspace"
+
+[package.metadata.platforms.support.windows]
+level = "full"
+notes = ""
+
+[package.metadata.platforms.support.linux]
+level = "full"
+notes = ""
+
+[package.metadata.platforms.support.macos]
+level = "full"
+notes = ""
+
+[package.metadata.platforms.support.android]
+level = "full"
+notes = ""
+
+[package.metadata.platforms.support.ios]
+level = "full"
+notes = ""
+
+[features]
+default = ["rustls-tls"]
+native-tls = ["tokio-tungstenite/native-tls"]
+native-tls-vendored = [
+    "native-tls",
+    "tokio-tungstenite/native-tls-vendored",
+]
+rustls-tls = [
+    "tokio-tungstenite/rustls-tls-webpki-roots",
+    "dep:rustls",
+]
+rustls-tls-native-roots = [
+    "tokio-tungstenite/rustls-tls-native-roots",
+    "dep:rustls",
+]
+
+[lib]
+name = "tauri_plugin_websocket"
+path = "src/lib.rs"
+
+[dependencies.futures-util]
+version = "0.3"
+
+[dependencies.http]
+version = "1"
+
+[dependencies.log]
+version = "0.4"
+
+[dependencies.rand]
+version = "0.9"
+
+[dependencies.rustls]
+version = "0.23"
+features = ["ring"]
+optional = true
+default-features = false
+
+[dependencies.serde]
+version = "1"
+features = ["derive"]
+
+[dependencies.serde_json]
+version = "1"
+
+[dependencies.tauri]
+version = "2.9.3"
+default-features = false
+
+[dependencies.thiserror]
+version = "2"
+
+[dependencies.tokio]
+version = "1"
+features = [
+    "macros",
+    "net",
+    "sync",
+    "time",
+]
+
+[dependencies.tokio-tungstenite]
+version = "0.28"
+
+[build-dependencies.tauri-plugin]
+version = "2.4"
+features = ["build"]
+
+[dev-dependencies]
+tauri = { version = "2.9.3", default-features = false, features = ["test", "unstable"] }
+tokio = { version = "1", features = ["io-util"] }

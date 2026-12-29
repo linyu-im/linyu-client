@@ -10,8 +10,10 @@ import type {
 } from '@/types/api/message'
 import { ApiResponse, formData, post } from '@/utils/network/http'
 
+export const SEND_TIMEOUT_MS = 30_000
+
 export function sendMsg(data: SendMessageParam): Promise<ApiResponse<Message>> {
-  return post<Message, SendMessageParam>('/api/basic/v1/message/send', data)
+  return post<Message, SendMessageParam>('/api/basic/v1/message/send', data, SEND_TIMEOUT_MS)
 }
 
 export function forward(data: ForwardMessageParam): Promise<ApiResponse<void>> {
@@ -34,6 +36,15 @@ export function mergeFileChunks(data: MergeMessageFileParam): Promise<ApiRespons
   return post<string, MergeMessageFileParam>('/api/basic/v1/message/file/merge', data)
 }
 
-export function list(data: MessageListParam): Promise<ApiResponse<Message[]>> {
-  return post<Message[], MessageListParam>('/api/basic/v1/message/list', data)
+export function list(
+  data: MessageListParam,
+  timeoutMs = 45_000,
+  signal?: AbortSignal
+): Promise<ApiResponse<Message[]>> {
+  return post<Message[], MessageListParam>(
+    '/api/basic/v1/message/list',
+    data,
+    data.clientMsgId ? 3000 : timeoutMs,
+    signal
+  )
 }

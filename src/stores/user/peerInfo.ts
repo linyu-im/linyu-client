@@ -121,9 +121,11 @@ export const usePeerInfoStore = defineStore('peerInfo', {
       return this.read(peerId, type)
     },
     refreshGroup(groupId: string) {
+      inflight.delete(`group:${groupId}`)
       return this.fetchGroup(groupId)
     },
     patchUser(userId: string, patch: Partial<User>) {
+      inflight.delete(`user:${userId}`)
       const current = readCache(this.users, userId)
       if (!current) return
 
@@ -139,9 +141,10 @@ export const usePeerInfoStore = defineStore('peerInfo', {
       if (pending) return pending
 
       const cached = readCache(this.users, userId)
-      const task = userApi
+      const task: Promise<User | null> = userApi
         .getUserInfo({ userId })
         .then((res) => {
+          if (inflight.get(key) !== task) return readCache(this.users, userId)
           if (res.code === 0 && res.data) {
             const data = res.data
             const current = readCache(this.users, userId)
@@ -160,7 +163,7 @@ export const usePeerInfoStore = defineStore('peerInfo', {
           return readCache(this.users, userId) ?? cached
         })
         .finally(() => {
-          inflight.delete(key)
+          if (inflight.get(key) === task) inflight.delete(key)
         })
 
       inflight.set(key, task)
@@ -174,9 +177,10 @@ export const usePeerInfoStore = defineStore('peerInfo', {
       if (pending) return pending
 
       const cached = readCache(this.groups, groupId)
-      const task = groupApi
+      const task: Promise<GroupInfoResult | null> = groupApi
         .getGroupInfo({ groupId })
         .then((res) => {
+          if (inflight.get(key) !== task) return readCache(this.groups, groupId)
           if (res.code === 0 && res.data) {
             const data = res.data
             const current = readCache(this.groups, groupId)
@@ -195,7 +199,7 @@ export const usePeerInfoStore = defineStore('peerInfo', {
           return readCache(this.groups, groupId) ?? cached
         })
         .finally(() => {
-          inflight.delete(key)
+          if (inflight.get(key) === task) inflight.delete(key)
         })
 
       inflight.set(key, task)
