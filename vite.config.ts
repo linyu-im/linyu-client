@@ -16,7 +16,7 @@ const packageJson = JSON.parse(readFileSync(new URL('./package.json', import.met
   versionCode?: number
 }
 const appVersion = String(packageJson.version ?? '0.0.0')
-const appVersionCode = Number(packageJson.versionCode ?? 101)
+const appVersionCode = Number(packageJson.versionCode ?? 100)
 
 // https://vite.dev/config/
 export default defineConfig(async () => ({

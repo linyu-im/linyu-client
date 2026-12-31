@@ -13,7 +13,7 @@ export interface AppVersionCheckInfo {
 }
 
 export function getAppVersionCode(): number {
-  return typeof __APP_VERSION_CODE__ === 'number' ? __APP_VERSION_CODE__ : 101
+  return typeof __APP_VERSION_CODE__ === 'number' ? __APP_VERSION_CODE__ : 100
 }
 
 /** 优先取运行时安装版本，失败则回退到构建注入的 package.json.version */

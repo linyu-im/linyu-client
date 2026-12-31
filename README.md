@@ -10,7 +10,7 @@
   <a href="./src-tauri/Cargo.toml"><img src="https://img.shields.io/badge/Tauri-2-16879D?logo=tauri&amp;logoColor=white" alt="Tauri 2" /></a>
   <a href="./package.json"><img src="https://img.shields.io/badge/Vue-3-298260?logo=vuedotjs&amp;logoColor=white" alt="Vue 3" /></a>
   <a href="./package.json"><img src="https://img.shields.io/badge/TypeScript-6-3178C6?logo=typescript&amp;logoColor=white" alt="TypeScript 6" /></a>
-  <a href="./package.json"><img src="https://img.shields.io/badge/version-2.0.1-2582F5" alt="版本 2.0.1" /></a>
+  <a href="./package.json"><img src="https://img.shields.io/badge/version-2.0.0-2582F5" alt="版本 2.0.0" /></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-516579" alt="Apache 2.0" /></a>
 </p>
 
