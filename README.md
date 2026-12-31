@@ -1,371 +1,231 @@
 <p align="center">
-  <img src="./.preview/logo.png" alt="林语 Linyu" height="96" />
+  <img src="./.preview/logo.png" width="94" alt="林语" />
 </p>
 
-林语（Linyu）致力于打造**简单可部署、可自托管**的开源即时通讯方案——让个人、团队与企业都能轻松拥有一套数据可控、功能完整的沟通体系，覆盖桌面、移动等多端场景。本仓库为桌面端实现，基于 Tauri 2、Vue 3 与 TypeScript 构建。
+<h1 align="center">林语 · Linyu Desktop</h1>
+
+<p align="center">支持自托管的开源即时通讯客户端，集成多窗口聊天、音视频通话、过往与云盘。</p>
 
 <p align="center">
-  <a href="https://tauri.app/"><img src="https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&logoColor=white" alt="Tauri" /></a>
-  <a href="https://vuejs.org/"><img src="https://img.shields.io/badge/Vue-3-42b883?logo=vue.js&logoColor=white" alt="Vue" /></a>
-  <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/TypeScript-6+-3178C6?logo=typescript&logoColor=white" alt="TypeScript" /></a>
-  <a href="https://vitejs.dev/"><img src="https://img.shields.io/badge/Vite-8-646CFF?logo=vite&logoColor=white" alt="Vite" /></a>
-  <a href="./package.json"><img src="https://img.shields.io/badge/version-2.0.1-blue" alt="Version" /></a>
-  <a href="./LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-blue.svg" alt="License" /></a>
+  <a href="./src-tauri/Cargo.toml"><img src="https://img.shields.io/badge/Tauri-2-16879D?logo=tauri&amp;logoColor=white" alt="Tauri 2" /></a>
+  <a href="./package.json"><img src="https://img.shields.io/badge/Vue-3-298260?logo=vuedotjs&amp;logoColor=white" alt="Vue 3" /></a>
+  <a href="./package.json"><img src="https://img.shields.io/badge/TypeScript-6-3178C6?logo=typescript&amp;logoColor=white" alt="TypeScript 6" /></a>
+  <a href="./package.json"><img src="https://img.shields.io/badge/version-2.0.1-2582F5" alt="版本 2.0.1" /></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-516579" alt="Apache 2.0" /></a>
 </p>
 
 <p align="center">
-  <strong>快速链接：</strong>
-  <a href="https://github.com/linyu-im">组织主页</a> ·
-  <a href="https://github.com/linyu-im/linyu-server">服务端</a> ·
-  <a href="https://linyu.chat">官网</a> ·
-  <a href="#加入社区">加入社区</a>
+  <a href="https://github.com/linyu-im/linyu-client/releases">下载桌面端</a> ·
+  <a href="#项目预览">项目预览</a> ·
+  <a href="#安装与运行">安装与运行</a> ·
+  <a href="#连接自建服务">连接自建服务</a> ·
+  <a href="#加入社区">加入社区</a> ·
+  <a href="https://linyu.chat">官网</a>
 </p>
-
----
-
-## 项目介绍
-
-林语希望降低自建 IM 的门槛：开源、部署路径清晰，配合服务端即可搭起属于自己的沟通环境，消息与文件留在你可控的基础设施上。客户端覆盖日常聊天、社交动态、云盘协作与 AI 工作助手，兼顾轻量使用与持续扩展。
-
-本仓库是林语桌面客户端。完整使用需配合 [linyu-server](https://github.com/linyu-im/linyu-server) 部署；更多生态项目见 [linyu-im](https://github.com/linyu-im) 组织。
-
-**核心亮点：**
-
-- **即时沟通**：私聊 / 群聊，文本、图片、文件、语音、表情等多种消息，支持独立会话窗口
-- **社交与组织**：通讯录、好友申请、群管理与群公告，以及「过往」动态
-- **云盘协作**：文件浏览、传输任务、常见文件预览，方便资料沉淀与分享
-- **可扩展能力**：应用中心支持安装插件，也可自行开发插件，持续丰富客户端能力
-- **AI Work**：面向工作场景的助手对话、Skills 市场，敏感操作需确认后执行
-- **音视频通话**：语音 / 视频实时沟通
-- **桌面体验**：截图标注、托盘与消息提醒、深浅色主题、中英双语
-
----
-
-## 支持平台
-
-| 平台 | 说明 |
-| --- | --- |
-| Windows | 主要开发与日常验证平台（Windows 10 / 11） |
-| macOS | 可基于 Tauri 2 构建，欢迎反馈兼容性问题 |
-| Linux | 可基于 Tauri 2 构建，欢迎反馈兼容性问题 |
-| 移动端 / Web | 规划中的多端能力，敬请期待；本仓库当前聚焦桌面端 |
-
----
-
-## 技术栈
-
-| 类别 | 技术 |
-| --- | --- |
-| 桌面 | Tauri 2 |
-| 前端 | Vue 3、TypeScript、Vite |
-| UI | Naive UI、UnoCSS |
-| 状态 | Pinia |
-| 通信 / 音视频 | HTTP、WebSocket、LiveKit |
-| 工程 | pnpm、vue-i18n（中 / 英） |
-
----
-
-## 功能特性
-
-### 账号
-
-| 功能 | 说明 |
-| --- | --- |
-| 登录 / 注册 | 账号登录与新用户注册，快速进入工作区 |
-| 登录历史 | 记住常用账号，切换更方便 |
-| 会话锁定 | 临时离开时可锁定当前会话，降低误触与窥视风险 |
-
-### 即时消息
-
-| 功能 | 说明 |
-| --- | --- |
-| 私聊 / 群聊 | 一对一沟通与群组协作 |
-| 消息类型 | 文本、图片、文件、语音、表情等 |
-| 互动能力 | @ 提醒、引用回复、消息转发 |
-| 多窗口 | 独立会话窗口，同时处理多个对话 |
-| 记录与搜索 | 浏览历史消息，按关键字快速定位 |
-
-### 通讯录与群
-
-| 功能 | 说明 |
-| --- | --- |
-| 好友 | 搜索添加、申请处理、备注与标签 |
-| 群聊 | 创建群聊、成员管理、管理员设置与群转让 |
-| 群公告 | 发布与查看群内重要通知 |
-| 资料卡片 | 便捷查看用户与群资料 |
-
-### 过往
-
-| 功能 | 说明 |
-| --- | --- |
-| 动态流 | 浏览好友分享的生活与工作动态 |
-| 发布与互动 | 发布内容，支持点赞、评论等互动 |
-
-### 云盘
-
-| 功能 | 说明 |
-| --- | --- |
-| 文件管理 | 目录浏览与日常文件整理 |
-| 传输列表 | 上传 / 下载进度与任务管理 |
-| 文件预览 | 常见文档与媒体在线预览 |
-
-### 应用中心
-
-应用中心用于发现与管理插件：既可从市场安装现成能力，也可自行开发插件接入，持续丰富客户端应用生态。
-
-| 功能 | 说明 |
-| --- | --- |
-| 插件市场 | 浏览、发现并安装可扩展能力 |
-| 安装管理 | 安装、卸载与管理本地已装插件 |
-| 自研扩展 | 支持开发自己的插件，按需扩展业务与工具场景 |
-
-### AI Work
-
-| 功能 | 说明 |
-| --- | --- |
-| 工作助手 | 面向文档、表格、图片与文件整理等场景的对话协助 |
-| Skills 市场 | 为助手安装与扩展技能 |
-| 权限确认 | 涉及本地操作等敏感步骤时，需你确认后再执行 |
-
-### 音视频通话
-
-| 功能 | 说明 |
-| --- | --- |
-| 语音通话 | 低干扰的实时语音沟通 |
-| 视频通话 | 面对面的实时视频沟通 |
-
-### 桌面体验
-
-| 功能 | 说明 |
-| --- | --- |
-| 截图 | 桌面截图与简单标注 |
-| 托盘与提醒 | 系统托盘常驻、消息提醒浮窗 |
-| 设置中心 | 通知、快捷键、主题等个性化配置 |
-| 心情 | 设置并展示个人心情状态 |
-| 意见反馈 | 提交使用建议与问题反馈 |
-| 国际化 | 中文 / 英文界面切换 |
-| 主题 | 深色 / 浅色主题 |
-
----
 
 ## 项目预览
 
-界面展示如下。更多能力请自行编译体验。
-
-### 登录与注册
-
 <p align="center">
-  <img src="./.preview/login.png" alt="登录" height="280" style="border-radius: 6px; margin: 4px;" />
-  <img src="./.preview/register.png" alt="注册" height="280" style="border-radius: 6px; margin: 4px;" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./.preview/chat-2.png" />
+    <img src="./.preview/light-2.png" width="96%" alt="林语桌面端的会话列表、私聊消息和输入区" />
+  </picture>
+</p>
+<p align="center">
+  <a href="./.preview/light-2.png">浅色聊天界面</a> ·
+  <a href="./.preview/chat-2.png">深色聊天界面</a>
 </p>
 
-### 消息与聊天
+在聊天记录中按类型查找群里发来的文件，或把群聊单独打开，边聊边在主窗口浏览云盘和好友动态。点击预览图可查看原图。
 
 <p align="center">
-  <img src="./.preview/chat-1.png" alt="聊天 1" height="220" style="border-radius: 6px; margin: 4px;" />
-  <img src="./.preview/chat-2.png" alt="聊天 2" height="220" style="border-radius: 6px; margin: 4px;" />
-  <img src="./.preview/chat-3.png" alt="聊天 3" height="220" style="border-radius: 6px; margin: 4px;" />
+  <a href="./.preview/moments.png"><img src="./.preview/moments.png" width="47%" alt="过往中的好友照片与动态" /></a>
+  <a href="./.preview/application.png"><img src="./.preview/application.png" width="47%" alt="应用中心与插件列表" /></a>
 </p>
+<p align="center">过往 · 应用中心</p>
 
-### 通讯录
+<details>
+<summary>聊天、联系人、文件预览与通话 · 10 张</summary>
 
 <p align="center">
-  <img src="./.preview/contacts.png" alt="通讯录" height="280" style="border-radius: 6px; margin: 4px;" />
-  <img src="./.preview/contacts-group.png" alt="通讯录群聊" height="280" style="border-radius: 6px; margin: 4px;" />
+  <a href="./.preview/chat-1.png"><img src="./.preview/chat-1.png" width="47%" alt="群聊与群资料侧栏" /></a>
+  <a href="./.preview/chat-3.png"><img src="./.preview/chat-3.png" width="47%" alt="私聊会话与输入区" /></a>
 </p>
-
-### 过往
 
 <p align="center">
-  <img src="./.preview/moments.png" alt="过往" height="280" style="border-radius: 6px; margin: 4px;" />
-  <img src="./.preview/moments-compose.png" alt="过往创建" height="280" style="border-radius: 6px; margin: 4px;" />
+  <a href="./.preview/contacts.png"><img src="./.preview/contacts.png" width="47%" alt="深色模式下的好友资料" /></a>
+  <a href="./.preview/light-3.png"><img src="./.preview/light-3.png" width="47%" alt="浅色模式下的好友资料" /></a>
 </p>
-
-### 云盘
 
 <p align="center">
-  <img src="./.preview/cloud-drive.png" alt="云盘" height="220" style="border-radius: 6px; margin: 4px;" />
-  <img src="./.preview/cloud-drive-transfers.png" alt="云盘传输列表" height="220" style="border-radius: 6px; margin: 4px;" />
-  <img src="./.preview/cloud-drive-preview.png" alt="云盘文件预览" height="220" style="border-radius: 6px; margin: 4px;" />
+  <a href="./.preview/contacts-group.png"><img src="./.preview/contacts-group.png" width="47%" alt="群成员、群主与管理员" /></a>
+  <a href="./.preview/moments-compose.png"><img src="./.preview/moments-compose.png" width="47%" alt="发布过往与添加图片" /></a>
 </p>
-
-### 应用中心
 
 <p align="center">
-  <img src="./.preview/application.png" alt="应用中心" height="240" style="border-radius: 6px; margin: 4px;" />
-  <img src="./.preview/application-plugin.png" alt="应用中心插件" height="240" style="border-radius: 6px; margin: 4px;" />
+  <a href="./.preview/chat-history.png"><img src="./.preview/chat-history.png" width="38%" alt="独立聊天记录窗口" /></a>
+  <a href="./.preview/cloud-drive-preview.png"><img src="./.preview/cloud-drive-preview.png" width="55%" alt="云盘文档预览" /></a>
 </p>
-
-### AI Work
 
 <p align="center">
-  <img src="./.preview/ai-work.png" alt="AI Work" height="220" style="border-radius: 6px; margin: 4px;" />
-  <img src="./.preview/ai-work-chat.png" alt="AI Work 对话" height="220" style="border-radius: 6px; margin: 4px;" />
-  <img src="./.preview/ai-work-skills-market.png" alt="AI Work Skills 市场" height="220" style="border-radius: 6px; margin: 4px;" />
+  <a href="./.preview/voice-call.png"><img src="./.preview/voice-call.png" width="26%" alt="语音通话" /></a>
+  <a href="./.preview/video-call.png"><img src="./.preview/video-call.png" width="64%" alt="多人视频通话" /></a>
 </p>
 
-### 音视频通话
+</details>
+
+<details>
+<summary>插件与 AI Work · 4 张</summary>
 
 <p align="center">
-  <img src="./.preview/voice-call.png" alt="音频通话" height="240" style="border-radius: 6px; margin: 4px;" />
-  <img src="./.preview/video-call.png" alt="视频通话" height="240" style="border-radius: 6px; margin: 4px;" />
+  <a href="./.preview/application-plugin.png"><img src="./.preview/application-plugin.png" width="47%" alt="插件详情" /></a>
+  <a href="./.preview/ai-work.png"><img src="./.preview/ai-work.png" width="47%" alt="AI Work 工作台" /></a>
 </p>
-
-### 聊天记录与搜索
 
 <p align="center">
-  <img src="./.preview/chat-history.png" alt="聊天记录" height="240" style="border-radius: 6px; margin: 4px;" />
-  <img src="./.preview/chat-search.png" alt="记录搜索" height="240" style="border-radius: 6px; margin: 4px;" />
+  <a href="./.preview/ai-work-chat.png"><img src="./.preview/ai-work-chat.png" width="47%" alt="工作助手对话" /></a>
+  <a href="./.preview/ai-work-skills-market.png"><img src="./.preview/ai-work-skills-market.png" width="47%" alt="Skills 市场" /></a>
 </p>
 
-### 设置与其他
+</details>
+
+<details>
+<summary>登录、注册与个性化设置 · 7 张</summary>
 
 <p align="center">
-  <img src="./.preview/settings.png" alt="设置" height="220" style="border-radius: 6px; margin: 4px;" />
-  <img src="./.preview/emotion-settings.png" alt="心情设置" height="220" style="border-radius: 6px; margin: 4px;" />
-  <img src="./.preview/feedback.png" alt="意见反馈" height="220" style="border-radius: 6px; margin: 4px;" />
+  <a href="./.preview/login.png"><img src="./.preview/login.png" width="26%" alt="深色登录页" /></a>
+  <a href="./.preview/register.png"><img src="./.preview/register.png" width="68%" alt="深色注册页" /></a>
 </p>
-
-### 浅色模式
 
 <p align="center">
-  <img src="./.preview/light-1.png" alt="浅色模式 1" height="160" style="border-radius: 6px; margin: 4px;" />
-  <img src="./.preview/light-2.png" alt="浅色模式 2" height="160" style="border-radius: 6px; margin: 4px;" />
-  <img src="./.preview/light-3.png" alt="浅色模式 3" height="160" style="border-radius: 6px; margin: 4px;" />
-  <img src="./.preview/light-4.png" alt="浅色模式 4" height="160" style="border-radius: 6px; margin: 4px;" />
-  <img src="./.preview/light-5.png" alt="浅色模式 5" height="160" style="border-radius: 6px; margin: 4px;" />
+  <a href="./.preview/light-1.png"><img src="./.preview/light-1.png" width="26%" alt="浅色登录页" /></a>
+  <a href="./.preview/light-5.png"><img src="./.preview/light-5.png" width="68%" alt="浅色注册页" /></a>
 </p>
 
----
+<p align="center">
+  <a href="./.preview/light-4.png"><img src="./.preview/light-4.png" width="42%" alt="通用设置与字体大小" /></a>
+  <a href="./.preview/emotion-settings.png"><img src="./.preview/emotion-settings.png" width="20%" alt="设置心情" /></a>
+  <a href="./.preview/feedback.png"><img src="./.preview/feedback.png" width="30%" alt="意见反馈" /></a>
+</p>
+
+</details>
 
 ## 安装与运行
 
-### 环境准备
+直接使用请先查看 [GitHub Releases](https://github.com/linyu-im/linyu-client/releases)。如果没有适合你系统的安装包，可以从源码构建。已有客户端的用户可直接[连接自建服务](#连接自建服务)。
 
-- Node.js（建议 LTS）
-- [pnpm](https://pnpm.io/)
-- Rust 与 Tauri 开发环境（见 [Tauri 官方 Prerequisites](https://v2.tauri.app/start/prerequisites/)）
+### 从源码启动
 
-### 运行
+建议使用 Node.js 22.12 及以上版本和 pnpm 9，安装 Rust 工具链及 [Tauri 2 系统依赖](https://v2.tauri.app/start/prerequisites/)。本项目主要在 Windows 10 / 11 上验证，macOS 和 Linux 的兼容性请以实际构建结果为准。
 
-```bash
-# 克隆仓库
+```sh
 git clone https://github.com/linyu-im/linyu-client.git
 cd linyu-client
-
-# 安装依赖
-pnpm install
-
-# 开发模式
+pnpm install --frozen-lockfile
 pnpm tauri dev
-
-# 打包
-pnpm tauri build
 ```
 
-完整联调需配合 [linyu-server](https://github.com/linyu-im/linyu-server) 使用。更多说明也可关注 [官网](https://linyu.chat)。
+最后一条命令会自动启动 Vite 并打开桌面窗口。只调整网页布局时，可单独使用 `pnpm dev`。验证托盘、截图、文件访问、插件或多窗口时，请使用完整的桌面应用。
 
----
+### 连接自建服务
+
+1. 准备一个能访问的[林语服务端](https://github.com/linyu-im/linyu-server#快速开始)。客户端默认连接 `https://api.linyu.chat`。
+2. 在登录页点击右上角的齿轮，打开「网络设置」。在「服务地址」填写服务根地址，例如同一台电脑上的 `http://127.0.0.1:9088`，或自建域名 `https://im.example.org`。**地址末尾不要加 `/api`。**
+3. 点击「确定」，用这台服务器上的账号登录。要在手机和电脑上互发消息，两端需连接同一套服务。手机上请填写它能访问的服务域名。
+
+例如，填写 `https://im.example.org` 后，客户端会通过 `https://im.example.org/api` 调用接口，并连接 `wss://im.example.org/api/ws`。清空自定义地址并保存即可恢复默认服务。详见[网络配置](./src/constants/network.ts)。
+
+| 现象 | 优先检查 |
+| --- | --- |
+| 登录提示网络错误 | 在服务端按[连通性检查](https://github.com/linyu-im/linyu-server#验证服务)确认网关能响应，再核对客户端的域名、端口和协议 |
+| 可以登录，新消息要刷新才出现 | 检查反向代理是否支持 `/api/ws` 的 WebSocket 升级 |
+| 文字正常，头像或附件打不开 | 检查服务端返回的文件地址能否从客户端所在的网络访问 |
+| 能发消息，无法通话 | 检查服务端的 LiveKit 配置、媒体服务连通性及本机麦克风和摄像头权限 |
+
+## 功能特性
+
+| 场景 | 支持的操作 |
+| --- | --- |
+| 消息与会话 | 私聊、群聊、独立会话窗口、@ 提醒、引用、转发、搜索和定位历史消息 |
+| 通讯录与群管理 | 好友申请、备注和标签、群成员与管理员、群转让、群公告 |
+| 音视频 | 语音通话与视频通话，需服务端配置 LiveKit |
+| 过往与云盘 | 发布图文动态、点赞和评论，管理文件、查看传输进度和预览文档 |
+| 应用中心与 AI Work | 安装和管理插件，使用工作助手、Skills 市场和本地操作确认 |
+| 账号与桌面设置 | 登录历史、会话锁定、截图标注、托盘提醒、快捷键、心情、主题与中英文切换 |
+
+## 开发与测试
+
+前端使用 Vue 3、TypeScript、Vite、Pinia、Naive UI 和 UnoCSS。桌面窗口与原生能力由 Tauri 2 和 Rust 提供。常用脚本见 [package.json](./package.json)，窗口与构建配置见 [tauri.conf.json](./src-tauri/tauri.conf.json)。
+
+| 命令 | 用途 |
+| --- | --- |
+| `pnpm test` | 运行[桌面端自动化测试](./tests/)，覆盖聊天状态与消息同步等场景 |
+| `pnpm check` | 执行 Biome 检查与 Vue 类型检查 |
+| `pnpm build` | 检查类型并生成前端资源 |
+| `pnpm tauri build` | 构建当前平台的桌面应用，自动执行前端构建 |
 
 ## 相关仓库
 
-| 仓库 | 说明 |
+| 项目 | 用途 |
 | --- | --- |
-| [linyu-client](https://github.com/linyu-im/linyu-client) | 桌面客户端（本仓库） |
-| [linyu-server](https://github.com/linyu-im/linyu-server) | 后端服务 |
-| [linyu-plug-in](https://github.com/linyu-im/linyu-plug-in) | 插件相关 |
-
-更多项目见 [linyu-im](https://github.com/linyu-im) 组织主页。
-
----
+| [linyu-server](https://github.com/linyu-im/linyu-server) | 部署账号、消息、云盘与通话服务 |
+| [移动端开发指南](https://linyu.chat/docs/mobile-development) | 使用 Flutter 运行 Android 和 iOS 客户端 |
+| [linyu-plug-in](https://github.com/linyu-im/linyu-plug-in) | 开发与接入桌面插件 |
 
 ## 参与贡献
 
-欢迎通过 [Issue](https://github.com/linyu-im/linyu-client/issues) 反馈问题与建议，也欢迎提交 Pull Request，一起把林语做得更好用。也可扫码加入下方[社区交流群](#加入社区)。
+欢迎在 [Issues](https://github.com/linyu-im/linyu-client/issues) 反馈问题。请附上操作系统、客户端版本、复现步骤与预期结果。提交 Pull Request 时，请说明改动范围和实际运行过的检查。带有隐私信息的截图请先脱敏。
 
-1. Fork 本仓库并创建功能分支
-2. 完成本地开发与自测
-3. 提交 PR，并简要说明改动动机与影响范围
+## 加入社区
 
-请确保对本软件的使用与二次开发符合当地法律法规。
+<p align="center">
+  <img src="./.preview/community-wechat.jpg" width="28%" alt="林语官方微信群二维码" />
+  <img src="./.preview/community-qq.jpg" width="22%" alt="林语官方 QQ 群二维码" />
+</p>
+
+左侧为微信交流群，右侧为 QQ 群 **729158695**。如果微信群二维码已过期，请通过 QQ 群或 [Issues](https://github.com/linyu-im/linyu-client/issues) 获取新的入群方式。
 
 ---
 
 ## 开源说明
 
-本项目采用 [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) 开源协议，与 [linyu-server](https://github.com/linyu-im/linyu-server) 保持一致。
+林语桌面客户端采用 [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0)。在遵守许可条款的前提下，你可以使用、修改、分发项目代码，也可以将其用于商业项目。完整条款见 [LICENSE](./LICENSE)。
 
-完整许可文本见本仓库 [LICENSE](./LICENSE)，亦可参阅服务端许可说明：  
-https://github.com/linyu-im/linyu-server/blob/main/LICENSE
+分发源码或安装包时，请随附许可证副本，在修改过的文件中显著标明改动，并按协议要求保留相关版权、专利、商标和署名声明。如原作品带有 `NOTICE` 文件，请保留其中适用的署名信息。
 
-在遵守 Apache License 2.0 的前提下，你可以自由地使用、修改与分发本软件；二次开发与商用时，请保留相应版权与许可声明，并遵守协议中的其他条款。
+第三方依赖、插件、字体、图片和音频适用各自的许可。除说明项目来源等协议允许的情形外，代码许可不授予使用林语商标的权利。
 
 ---
 
 ## 免责声明
 
 > [!CAUTION]
-> 请仅将本软件用于合法、合规的目的。林语团队不支持、不纵容任何未经授权访问、侵犯隐私或其他违法违规使用行为。因滥用本软件产生的一切后果，由使用者自行承担。
+> 请仅在获得授权的范围内使用林语。请勿擅自访问他人账号、截取聊天内容、录制通话或传播私人文件。
 
 ### 1. 基本声明
 
-本软件作为开源项目提供。在法律允许的最大范围内，林语团队不对软件的功能性、安全性或适用性作出任何形式的保证，无论是明示的还是暗示的。
+林语桌面客户端按「现状」提供。除适用法律另有要求或双方另有书面约定外，林语团队及贡献者不作明示或默示的保证。
 
 ### 2. 使用风险
 
-2.1 本软件按「现状」和「现有」基础提供，使用者需自行承担使用本软件的全部风险。  
-2.2 林语团队不对软件的运行可靠性、适用性或与特定需求的兼容性提供任何保证。  
-2.3 使用者应在充分评估风险的基础上决定是否使用本软件。
+消息同步、文件传输、系统提醒和通话质量会受到网络、设备权限与服务端配置的影响。安装插件或允许 AI 助手操作文件前，请先核对来源、授权范围和目标路径。
 
 ### 3. 责任限制
 
-在任何情况下，林语团队及其关联方均不对因使用或无法使用本软件而导致的任何损失或损害承担责任，包括但不限于：
+在适用法律允许的范围内，除另有书面约定外，林语团队及贡献者不对因使用或无法使用本软件造成的数据丢失、服务中断、业务损失或其他损害承担责任。具体范围见 [LICENSE 第 7、8 条](./LICENSE)。
 
-- 数据丢失或泄露
-- 利润损失
-- 系统中断
-- 商业机会损失
-- 其他直接、间接或衍生性损失
+### 4. 用户与运营者义务
 
-### 4. 用户义务
+使用、修改和分发本软件时，请遵守适用法律法规，尊重他人的隐私和知识产权。发布衍生客户端时，请向用户说明实际运营者、连接的服务、所需权限及个人信息的处理方式。
 
-4.1 使用者应确保其对本软件的使用符合所有适用的法律法规要求。  
-4.2 对本软件进行修改、分发或二次开发的使用者，需自行承担由此产生的全部责任，包括但不限于法律风险、知识产权风险、安全风险与数据保护责任。
+### 5. 项目维护
 
-### 5. 开发者权利
-
-5.1 林语团队保留对本软件进行更新、修改、调整或停止维护的权利。  
-5.2 林语团队可能在不事先通知的情况下修改本软件或相关服务。  
-5.3 林语团队保留对本免责声明进行修改的权利。
+林语团队可能更新功能、调整兼容范围或停止维护某个版本。使用自建服务时，请在升级前确认客户端、插件和服务端版本兼容。
 
 ### 6. 开源贡献
 
-6.1 本软件欢迎社区贡献，但贡献者需遵守相关开源约定。  
-6.2 林语团队不对第三方贡献的代码质量与安全性负责。
+提交代码、文档或素材前，请确认你有权提供这些内容。请勿在公开的 Issue、日志、截图或测试数据中包含个人信息、登录凭据或私密通信内容。
 
 ### 7. 其他
 
-7.1 本免责声明的任何部分被认定为无效或不可执行时，其余部分仍然有效。  
-7.2 本免责声明的最终解释权归林语团队所有。
-
----
-
-## 加入社区
-
-欢迎扫码加入林语官方交流群，与开发者和用户一起讨论使用问题、分享建议，获取最新动态。
-
-<p align="center">
-  <img src="./.preview/community-wechat.jpg" alt="微信群二维码" width="260" style="border-radius: 8px; margin: 8px;" />
-  <img src="./.preview/community-qq.jpg" alt="QQ群二维码" width="260" style="border-radius: 8px; margin: 8px;" />
-</p>
-
-<p align="center">
-  <strong>微信群</strong> · 扫码加入「Linyu-官方交流群」<br />
-  <strong>QQ 群</strong> · 群号 <code>729158695</code>，或扫码加入
-</p>
-
-> 微信群二维码有时效性，若已过期请通过 QQ 群或 [Issue](https://github.com/linyu-im/linyu-client/issues) 联系我们获取最新入群方式。
-
----
-
-如果林语对你有帮助，欢迎 Star 支持，也欢迎通过 Issue 或社群交流想法与问题，谢谢。
+本说明不改变 [Apache License 2.0](./LICENSE) 授予的权利或规定的义务。依法不能免除的责任仍由相关方承担。如本声明中的个别条款无效，其余条款在法律允许的范围内继续适用。
