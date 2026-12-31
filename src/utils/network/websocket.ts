@@ -13,6 +13,7 @@ import { useHomeNavBadgeStore } from '@/stores/app/homeNavBadge'
 import { type RecentHistory, useChatStore } from '@/stores/chat/chat'
 import { acceptHistoryReply, setHistoryConnection, useMessageDbStore } from '@/stores/message/messageDb'
 import { useUserStore } from '@/stores/user/user'
+import { useContactsStore } from '@/stores/user/contacts'
 import { useWebSocketStore } from '@/stores/chat/websocket'
 import type { Message as ChatMessage } from '@/types/api/message'
 import { WsResponse, type WsRequest } from '@/types/api/websocket'
@@ -195,6 +196,33 @@ function listenForWake(enable: boolean) {
   }
 }
 
+function refreshContacts(type: 'apply' | 'notify' | 'connect', content?: unknown) {
+  const event = content as { type?: string; action?: string; groupId?: string; chatId?: string; kind?: string } | null
+  if (type === 'notify' && event?.action === 'chat_changed') {
+    const id = event.chatId
+    if (!id) return
+    const chat = useChatStore()
+    const session = chat.chatList.find((item) => item.id === id)?.sessionId ?? ''
+    void chat
+      .reconcileUnread(session, event.kind === 'delete' ? id : undefined)
+      .catch((error) => console.error('[WebSocket] chat state refresh failed:', error))
+    return
+  }
+
+  const contacts = useContactsStore()
+  const reconnect = type === 'connect'
+  const friends = event?.action === 'friend_requests_changed'
+  const group = event?.action?.startsWith('group_')
+  if (reconnect || friends) void contacts.fetchFriendList()
+  if (reconnect || group) void contacts.refreshDirectory('groupList', event?.groupId)
+  // 申请列表接口会标为已读，只有当前打开的页面才能主动获取。
+  if (reconnect || friends || (type === 'apply' && event?.type === 'friend')) contacts.friendRequestRevision++
+  if (reconnect || group || (type === 'apply' && event?.type === 'group')) contacts.groupNoticeRevision++
+  void useHomeNavBadgeStore()
+    .refreshContactsBadges()
+    .catch((error) => console.error('[WebSocket] badge refresh failed:', error))
+}
+
 async function onMessage(msg: Message, source: WebSocket) {
   if (source !== socket || manualClose) return
   if (!msg || typeof msg !== 'object') {
@@ -224,7 +252,7 @@ async function onMessage(msg: Message, source: WebSocket) {
             console.error('[WebSocket] handle call failed:', error)
           })
         } else if (payload.type === 'apply' || payload.type === 'notify') {
-          void useHomeNavBadgeStore().refreshContactsBadges()
+          refreshContacts(payload.type, payload.content)
         } else {
           // 落库失败不发确认，让服务端重试。重复投递仍需确认。
           await useWebSocketStore().receiveMsg((payload.content as ChatMessage) || null)
@@ -354,6 +382,7 @@ async function openSocket(wsUrl: string, token: string, current: number) {
     startHeartbeat()
     reportActiveSessions()
     void reconcileHistory(connected, 0, dialSequence > 1, started)
+    refreshContacts('connect')
   } finally {
     dialing = false
     clearTimeout(earlyTimer)

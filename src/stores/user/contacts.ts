@@ -1,11 +1,15 @@
 import { defineStore } from 'pinia'
 import { contactsApi } from '@/api'
+import { useChatStore } from '@/stores/chat/chat'
+import { useUserStore } from '@/stores/user/user'
 import { usePeerInfoStore } from '@/stores/user/peerInfo'
 import type { Contact, ContactsSearchResult } from '@/types/api/contacts'
 import type { GroupInfoResult } from '@/types/api/group'
 import type { User } from '@/types/api/user'
 
 type ContactsStore = {
+  friendRequestRevision: number
+  groupNoticeRevision: number
   enterpriseList: Contact[]
   groupList: Contact[]
   friendList: Contact[]
@@ -13,6 +17,10 @@ type ContactsStore = {
   groupListLoading: boolean
   friendListLoading: boolean
 }
+
+// 请求序号只属于当前窗口，不随通讯录持久化或同步。
+const revisions = { enterpriseList: 0, groupList: 0, friendList: 0 }
+type Directory = keyof typeof revisions
 
 const pickText = (...values: Array<string | null | undefined>) => {
   for (const value of values) {
@@ -40,6 +48,8 @@ export const useContactsStore = defineStore('contacts', {
     initialize: true
   },
   state: (): ContactsStore => ({
+    friendRequestRevision: 0,
+    groupNoticeRevision: 0,
     enterpriseList: [],
     groupList: [],
     friendList: [],
@@ -80,12 +90,14 @@ export const useContactsStore = defineStore('contacts', {
     },
     removeFriendLocal(peerId: string) {
       if (!peerId) return
+      revisions.friendList++
       this.$patch((state) => {
         state.friendList = state.friendList.filter((item) => item.peerId !== peerId)
       })
     },
     removeGroupLocal(peerId: string) {
       if (!peerId) return
+      revisions.groupList++
       this.$patch((state) => {
         state.groupList = state.groupList.filter((item) => item.peerId !== peerId)
       })
@@ -123,60 +135,52 @@ export const useContactsStore = defineStore('contacts', {
 
       return { friends, groups }
     },
-    fetchEnterpriseList() {
-      if (this.enterpriseListLoading) return
-      if (this.enterpriseList.length === 0) this.setEnterpriseListLoading(true)
-      contactsApi
-        .enterpriseList()
-        .then((res) => {
-          if (res.code === 0 && res.data) {
-            this.setEnterpriseList(res.data)
-          } else {
-            window.$message.error(res.msg)
+    async refreshDirectory(kind: Directory, changedGroupId?: string) {
+      const { userId, token } = useUserStore().authInfo
+      const request = ++revisions[kind]
+      const loading = `${kind}Loading` as const
+      if (!this[kind].length) this[loading] = true
+      try {
+        const res = await contactsApi[kind]()
+        const auth = useUserStore().authInfo
+        if (request !== revisions[kind] || auth.userId !== userId || auth.token !== token) return
+        if (res.code !== 0 || !Array.isArray(res.data)) {
+          window.$message.error(res.msg)
+          return
+        }
+        const previous = this[kind]
+        this[kind] = res.data
+        if (kind === 'enterpriseList') return
+        const known = new Set(res.data.map((item) => item.peerId))
+        const removed = new Set(previous.filter((item) => !known.has(item.peerId)).map((item) => item.peerId))
+        if (changedGroupId && !known.has(changedGroupId)) removed.add(changedGroupId)
+        if (removed.size) {
+          const chat = useChatStore()
+          const scene = kind === 'groupList' ? 'group' : 'user'
+          for (const item of chat.chatList) {
+            if (item.sceneType === scene && removed.has(item.peerId)) chat.removeChatLocal(item.id)
           }
-        })
-        .finally(() => {
-          this.setEnterpriseListLoading(false)
-        })
+        }
+        if (changedGroupId && known.has(changedGroupId)) {
+          const peer = usePeerInfoStore()
+          if (peer.read(changedGroupId, 'group')) await peer.refreshGroup(changedGroupId)
+        }
+      } catch (error) {
+        console.error('[contacts] refresh failed', error)
+      } finally {
+        if (request === revisions[kind]) this[loading] = false
+      }
+    },
+    fetchEnterpriseList() {
+      return this.refreshDirectory('enterpriseList')
     },
     fetchGroupList() {
-      if (this.groupListLoading) return
-      if (this.groupList.length === 0) this.setGroupListLoading(true)
-      contactsApi
-        .groupList()
-        .then((res) => {
-          if (res.code === 0 && res.data) {
-            this.setGroupList(res.data)
-          } else {
-            window.$message.error(res.msg)
-          }
-        })
-        .finally(() => {
-          this.setGroupListLoading(false)
-        })
+      return this.refreshDirectory('groupList')
     },
     fetchFriendList() {
-      if (this.friendListLoading) return
-      if (this.friendList.length === 0) this.setFriendListLoading(true)
-      contactsApi
-        .friendList()
-        .then((res) => {
-          if (res.code === 0 && res.data) {
-            this.setFriendList(res.data)
-          } else {
-            window.$message.error(res.msg)
-          }
-        })
-        .finally(() => {
-          this.setFriendListLoading(false)
-        })
+      return this.refreshDirectory('friendList')
     },
     fetchAll() {
-      this.$patch((state) => {
-        state.enterpriseListLoading = false
-        state.groupListLoading = false
-        state.friendListLoading = false
-      })
       this.fetchEnterpriseList()
       this.fetchGroupList()
       this.fetchFriendList()

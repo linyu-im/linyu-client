@@ -7,26 +7,7 @@
       </div>
       <n-scrollbar v-else class="contacts-detail__scroll" trigger="none" :theme-overrides="{ width: '6px' }">
         <div class="contacts-detail__cards">
-          <div v-for="item in list" :key="item.id" class="contacts-apply-card">
-            <Avatar class="size-48px shrink-0 rounded-8px bg-#FFF" :id="item.userId" />
-            <div class="min-w-0 flex-1">
-              <div class="contacts-apply-card__head">
-                <Name class="contacts-apply-card__name" :id="item.userId" instant />
-                <ColorTag :label="getApplySourceLabel(item.applySource)" color="var(--primary-color)" />
-                <span class="contacts-apply-card__time">{{ formatTime(item.createdAt) }}</span>
-              </div>
-              <div class="contacts-apply-card__msg">{{ item.describe }}</div>
-            </div>
-            <div v-if="isApplyPending(item)" class="contacts-apply-card__actions">
-              <n-button size="tiny" class="contacts-apply-card__reject" text @click="handleReject(item)">
-                {{ t('contacts.actions.reject') }}
-              </n-button>
-              <n-button size="tiny" class="contacts-apply-card__agree" type="primary" @click="handleAgree(item)">
-                {{ t('contacts.actions.agree') }}
-              </n-button>
-            </div>
-            <div v-else class="contacts-apply-card__done">{{ getStatusLabel(item.status) }}</div>
-          </div>
+          <ContactsApplyCard v-for="item in list" :key="item.id" :item="item" @refresh="refresh" />
         </div>
       </n-scrollbar>
     </n-spin>
@@ -34,104 +15,20 @@
 </template>
 
 <script setup lang="ts">
-import ColorTag from '@/components/ColorTag.vue'
-import Name from '@/components/Name.vue'
-import { applyApi } from '@/api'
-import { isApplySource, ApplyStatusEnum } from '@/constants/apply'
-import type { Apply } from '@/types/api/apply'
-import { formatTime } from '@/utils/common/time'
-import { useUserStore } from '@/stores/user/user'
-import { useContactsStore } from '@/stores/user/contacts'
 import { useI18n } from 'vue-i18n'
+import { applyApi } from '@/api'
+import { useContactInbox } from '@/composables/useContactInbox'
+import { UserBadgeCode } from '@/constants/userBadge'
+import { useContactsStore } from '@/stores/user/contacts'
+import ContactsApplyCard from './ContactsApplyCard.vue'
 
 const { t } = useI18n()
-const userStore = useUserStore()
-const contactsStore = useContactsStore()
-
-const loading = ref(false)
-const list = ref<Apply[]>([])
-
-const currentUserId = computed(() => userStore.authInfo.userId)
-
-const getApplySourceLabel = (source?: string) => {
-  const normalized = (source || '').trim().toLowerCase()
-  if (isApplySource(normalized)) {
-    return t(`contacts.views.newFriend.applySource.${normalized}`)
-  }
-  return t('contacts.views.newFriend.applySource.unknown')
-}
-
-const isApplyPending = (item: Apply) => {
-  if (!item.status?.trim()) return true
-  if (item.status === ApplyStatusEnum.Wait && item.userId !== currentUserId.value) return true
-  return false
-}
-
-const getStatusLabel = (status: string) => {
-  switch (status) {
-    case ApplyStatusEnum.Wait:
-      return t('contacts.actions.wait')
-    case ApplyStatusEnum.Agree:
-      return t('contacts.actions.agreed')
-    case ApplyStatusEnum.Reject:
-      return t('contacts.actions.rejected')
-    case ApplyStatusEnum.Cancel:
-      return t('contacts.actions.cancelled')
-    default:
-      return t('contacts.actions.unknown')
-  }
-}
-
-const fetchList = () => {
-  if (loading.value) return
-  loading.value = true
-  applyApi
-    .friendList()
-    .then((res) => {
-      if (res.code === 0 && res.data) {
-        list.value = [...res.data].sort(
-          (a, b) =>
-            new Date(b.createdAt.replace(/-/g, '/')).getTime() - new Date(a.createdAt.replace(/-/g, '/')).getTime()
-        )
-      } else {
-        window.$message.error(res.msg)
-      }
-    })
-    .finally(() => {
-      loading.value = false
-    })
-}
-
-const handleAgree = (item: Apply) => {
-  if (!item.id) return
-  applyApi.agreeFriend({ applyId: item.id }).then((res) => {
-    if (res.code === 0) {
-      item.status = ApplyStatusEnum.Agree
-      contactsStore.fetchFriendList()
-      return
-    }
-    window.$message.error(res.msg)
-  })
-}
-
-const handleReject = (item: Apply) => {
-  if (!item.id) return
-  applyApi.reject({ applyId: item.id }).then((res) => {
-    if (res.code === 0) {
-      item.status = ApplyStatusEnum.Reject
-      return
-    }
-    window.$message.error(res.msg)
-  })
-}
-
-onMounted(() => {
-  fetchList()
-})
-
-onActivated(() => {
-  fetchList()
-})
+const contacts = useContactsStore()
+const { loading, list, refresh } = useContactInbox(
+  () => contacts.friendRequestRevision,
+  [applyApi.friendList],
+  UserBadgeCode.NewFriend
+)
 </script>
 
 <style scoped lang="scss">
@@ -201,71 +98,6 @@ onActivated(() => {
       padding-right: 10px;
       padding-bottom: 4px;
       box-sizing: border-box;
-    }
-  }
-
-  .contacts-apply-card {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    background-color: var(--content-card-bg);
-    border: 1px solid color-mix(in srgb, var(--border-color) 60%, transparent);
-    border-radius: 10px;
-    padding: 14px 16px;
-
-    &__head {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      min-width: 0;
-    }
-
-    &__name {
-      font-size: 15px;
-      font-weight: 600;
-      color: var(--text-color);
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      flex-shrink: 1;
-      min-width: 0;
-    }
-
-    &__time {
-      flex-shrink: 0;
-      font-size: 11px;
-      color: var(--text-secondary-color);
-      user-select: none;
-    }
-
-    &__msg {
-      margin-top: 4px;
-      font-size: 13px;
-      line-height: 1.45;
-      color: var(--text-secondary-color);
-      word-break: break-word;
-    }
-
-    &__actions {
-      display: flex;
-      align-items: center;
-      gap: 15px;
-      flex-shrink: 0;
-    }
-
-    &__reject {
-      color: var(--text-secondary-color) !important;
-
-      &:hover {
-        color: var(--text-color) !important;
-      }
-    }
-
-    &__done {
-      flex-shrink: 0;
-      font-size: 12px;
-      color: var(--text-secondary-color);
-      user-select: none;
     }
   }
 </style>

@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { userBadgeApi } from '@/api'
+import { useUserStore } from '@/stores/user/user'
 import { UserBadgeCode } from '@/constants/userBadge'
 import { useAppSettingsStore, type NotificationBadgeSlot } from '@/stores/app/appSettings'
 import type { HomeTabId } from '@/stores/app/homeTab'
@@ -37,6 +38,9 @@ const sumContactsUnread = (badges: UserBadge[]) => {
     return sum + Math.max(0, item.unreadCount || 0)
   }, 0)
 }
+
+let badgeRequest = 0
+const clearedAt = new Map<string, number>()
 
 export const useHomeNavBadgeStore = defineStore('homeNavBadge', {
   persist: {
@@ -82,10 +86,16 @@ export const useHomeNavBadgeStore = defineStore('homeNavBadge', {
     },
 
     refreshContactsBadges() {
+      const request = ++badgeRequest
+      const { userId, token } = useUserStore().authInfo
       return userBadgeApi.list().then((res) => {
+        const auth = useUserStore().authInfo
+        if (request !== badgeRequest || userId !== auth.userId || token !== auth.token) return false
         if (res.code === 0 && res.data) {
           this.$patch((state) => {
-            state.contactsBadges = res.data || []
+            state.contactsBadges = (res.data || []).map((badge) =>
+              (clearedAt.get(badge.badgeCode) ?? 0) >= request ? { ...badge, unreadCount: 0 } : badge
+            )
             state.counts.contacts = sumContactsUnread(state.contactsBadges)
           })
           return true
@@ -96,6 +106,7 @@ export const useHomeNavBadgeStore = defineStore('homeNavBadge', {
     },
 
     clearContactsBadge(badgeCode: string) {
+      clearedAt.set(badgeCode, badgeRequest)
       const index = this.contactsBadges.findIndex((item) => item.badgeCode === badgeCode)
       if (index === -1 || this.contactsBadges[index].unreadCount === 0) return
 

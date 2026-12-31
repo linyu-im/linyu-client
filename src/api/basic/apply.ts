@@ -20,6 +20,14 @@ export function agreeFriend(data: ApplyAgreeFriendParam): Promise<ApiResponse<vo
   return post<void, ApplyAgreeFriendParam>('/api/basic/v1/apply/agree/friend', data)
 }
 
+export function agreeGroup(data: ApplyAgreeFriendParam): Promise<ApiResponse<void>> {
+  return post<void, ApplyAgreeFriendParam>('/api/basic/v1/apply/agree/group', data)
+}
+
+export function cancel(data: ApplyRejectParam): Promise<ApiResponse<void>> {
+  return post<void, ApplyRejectParam>('/api/basic/v1/apply/cancel', data)
+}
+
 export function reject(data: ApplyRejectParam): Promise<ApiResponse<void>> {
   return post<void, ApplyRejectParam>('/api/basic/v1/apply/reject', data)
 }

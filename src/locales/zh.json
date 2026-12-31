@@ -460,6 +460,8 @@
       "groupNotice": {
         "title": "群聊通知",
         "empty": "暂无群聊通知",
+        "apply": "申请加入「{name}」",
+        "sent": "已申请加入群聊",
         "action": {
           "leave": "退出"
         },
@@ -475,6 +477,7 @@
       "reject": "拒绝",
       "wait": "等待中",
       "agreed": "已同意",
+      "withdraw": "撤回申请",
       "rejected": "已拒绝",
       "cancelled": "已取消",
       "unknown": "未知状态",

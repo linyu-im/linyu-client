@@ -252,11 +252,6 @@ const friendGroups = computed<FriendGroup[]>(() => {
   return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([letter, items]) => ({ letter, items }))
 })
 
-const MENU_BADGE_CODE: Record<string, string> = {
-  'new-friend': UserBadgeCode.NewFriend,
-  'group-notice': UserBadgeCode.GroupNotion
-}
-
 const newFriendBadgeCount = computed(
   () => homeNavBadgeStore.contactsBadges.find((item) => item.badgeCode === UserBadgeCode.NewFriend)?.unreadCount ?? 0
 )
@@ -265,11 +260,7 @@ const groupNoticeBadgeCount = computed(
 )
 
 const fetchBadgeList = () => {
-  homeNavBadgeStore.refreshContactsBadges().then((ok) => {
-    if (!ok) return
-    const activeBadgeCode = MENU_BADGE_CODE[selectedId.value]
-    if (activeBadgeCode) homeNavBadgeStore.clearContactsBadge(activeBadgeCode)
-  })
+  void homeNavBadgeStore.refreshContactsBadges()
 }
 
 onActivated(() => {
@@ -301,8 +292,6 @@ const activeView = computed<ContactsMenuView>(() => {
 
 const onSelect = (id: string) => {
   selectedId.value = id
-  const badgeCode = MENU_BADGE_CODE[id]
-  if (badgeCode) homeNavBadgeStore.clearContactsBadge(badgeCode)
 }
 
 const onFriendRemarkUpdated = (payload: { peerId: string; remark: string }) => {

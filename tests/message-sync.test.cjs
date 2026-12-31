@@ -164,6 +164,22 @@ test('concurrent duplicate deliveries update unread once and deleted messages st
   assert.equal(await store.getMessageById('100'), null)
 })
 
+function addContacts(ctx) {
+  const { deps, load, chat } = ctx
+  const contactsApi = {
+    friendList: async () => ({ code: 0, data: [] }),
+    groupList: async () => ({ code: 0, data: [] })
+  }
+  deps['@/api'].contactsApi = contactsApi
+  const badges = { refreshContactsBadges: async () => true }
+  deps['@/stores/app/homeNavBadge'] = { useHomeNavBadgeStore: () => badges }
+  chat.chatList = []
+  load('constants/common')
+  load('stores/user/peerInfo')
+  const contacts = load('stores/user/contacts').useContactsStore()
+  return { contacts, contactsApi }
+}
+
 async function socketFixture(t) {
   const ctx = await setup(t)
   const { deps, load, chat } = ctx
@@ -196,12 +212,74 @@ async function socketFixture(t) {
     WS_RECONNECT_BASE_INTERVAL_MS: 1
   }
   deps['@/services/avCallWs'] = {}
-  deps['@/stores/app/homeNavBadge'] = {}
+  const roster = addContacts(ctx)
   const transport = load('utils/network/websocket')
   t.after(() => transport.disconnectWebSocket())
   await transport.connectWebSocket()
-  return { ...ctx, sent, history, dispatch: (msg) => listener(msg) }
+  const push = async (type, content) => {
+    listener({ type: 'Text', data: JSON.stringify({ route: 'server', seqId: '1', data: { type, content } }) })
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+  return { ...ctx, ...roster, sent, history, transport, push, dispatch: (msg) => listener(msg) }
 }
+
+test('friend and group pushes update contacts, stale HTTP snapshots cannot undo membership changes', async (t) => {
+  const { push, contacts, contactsApi, chat, user, transport } = await socketFixture(t)
+  const slow = Promise.withResolvers()
+  contactsApi.friendList = () => slow.promise
+  contacts.fetchFriendList()
+  contactsApi.friendList = async () => ({ code: 0, data: [{ peerId: 'b' }] })
+  await push('notify', { action: 'friend_requests_changed' })
+  slow.resolve({ code: 0, data: [] })
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(contacts.friendList[0]?.peerId, 'b')
+  const revision = contacts.friendRequestRevision
+  await push('apply', { type: 'friend' })
+  assert.equal(contacts.friendRequestRevision, revision + 1)
+  contactsApi.groupList = async () => ({ code: 0, data: [{ peerId: 'g' }] })
+  await push('notify', { action: 'group_joined', groupId: 'g' })
+  assert.equal(contacts.groupList[0]?.peerId, 'g')
+  const closed = []
+  chat.chatList = [
+    { id: 'groupChat', sceneType: 'group', peerId: 'g' },
+    { id: 'privateChat', sceneType: 'user', peerId: 'g' }
+  ]
+  chat.removeChatLocal = (id) => closed.push(id)
+  // Delayed removal after rejoining must not close a valid chat.
+  await push('notify', { action: 'group_removed', groupId: 'g' })
+  assert.deepEqual(closed, [])
+  contactsApi.groupList = async () => ({ code: 0, data: [] })
+  await push('notify', { action: 'group_removed', groupId: 'g' })
+  assert.equal(contacts.groupList.length, 0)
+  assert.deepEqual(closed, ['groupChat'])
+  assert.deepEqual(chat.received, [])
+  await transport.disconnectWebSocket()
+  contactsApi.friendList = async () => ({ code: 0, data: [{ peerId: 'c' }] })
+  await transport.connectWebSocket()
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(contacts.friendList[0]?.peerId, 'c')
+  const pending = Promise.withResolvers()
+  contactsApi.friendList = () => pending.promise
+  contacts.fetchFriendList()
+  user.authInfo = { userId: 'other', token: 'other' }
+  contacts.setFriendList([])
+  pending.resolve({ code: 0, data: [{ peerId: 'b' }] })
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.deepEqual(contacts.friendList, [])
+})
+
+test('remote read, pin, mute and delete trigger list reconciliation without inserting chat messages', async (t) => {
+  const { push, chat, sent } = await socketFixture(t)
+  chat.chatList = [{ id: '42', sessionId: 'user_a_b' }]
+  const updates = []
+  chat.reconcileUnread = async (session, removed) => updates.push([session, removed])
+  for (const kind of ['read', 'top', 'mute', 'delete']) await push('notify', { action: 'chat_changed', kind, chatId: '42' })
+  assert.deepEqual(updates, [undefined, undefined, undefined, '42'].map((id) => ['user_a_b', id]))
+  assert.equal(sent.filter((msg) => msg.route === 'ack').length, 4)
+  await push('notify', { action: 'chat_changed', kind: 'top', chatId: 'new' })
+  assert.equal(updates.length, 5)
+  assert.deepEqual(chat.received, [])
+})
 
 test('no ACK before commit, retries acknowledged without incrementing unread twice', async (t) => {
   const { sent, dispatch, sql, chat } = await socketFixture(t)
@@ -383,7 +461,7 @@ async function recoveringSocket(t) {
   }
   load('constants/network')
   deps['@/services/avCallWs'] = {}
-  deps['@/stores/app/homeNavBadge'] = {}
+  addContacts(ctx)
   chat.loadList = async (flag) => {
     calls.push(flag ? 'sync' : 'list')
     return !options.failPull

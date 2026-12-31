@@ -460,6 +460,8 @@
       "groupNotice": {
         "title": "Group Notices",
         "empty": "No group notices yet",
+        "apply": "Requested to join “{name}”",
+        "sent": "Requested to join this group",
         "action": {
           "leave": "left"
         },
@@ -475,6 +477,7 @@
       "reject": "Reject",
       "wait": "Pending",
       "agreed": "Accepted",
+      "withdraw": "Withdraw",
       "rejected": "Rejected",
       "cancelled": "Cancelled",
       "unknown": "Unknown",

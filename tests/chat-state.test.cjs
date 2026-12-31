@@ -28,6 +28,9 @@ function setup(t) {
   t.after(() => scope.stop())
   const authInfo = { userId: 'me' }
   const api = {
+    applyApi: {},
+    userBadgeApi: {},
+    noticeApi: {},
     chatApi: {},
     userApi: {},
     groupApi: {},
@@ -37,6 +40,8 @@ function setup(t) {
     robotApi: { listRobots: async () => ok([]) }
   }
   const desktop = {}
+  const lifecycle = {}
+  const badges = { cleared: [], clearContactsBadge(code) { this.cleared.push(code) } }
   const livekit = {}
   const voice = { durationSec: vue.ref(0), cancel() {}, stop: async () => ({ durationSec: 1 }) }
   const media = {}
@@ -49,6 +54,7 @@ function setup(t) {
     'vue-i18n': { useI18n: () => i18n },
     '@/services/i18n': { global: i18n },
     '@/api': api,
+    '@/stores/app/homeNavBadge': { useHomeNavBadgeStore: () => badges },
     '@/utils/desktop/window.ts': desktop,
     '@/utils/desktop/window': desktop,
     '@/services/livekitCall': livekit,
@@ -56,7 +62,7 @@ function setup(t) {
     '@/router': { currentRoute: { value: { path: '/home/message' } } },
     '@/constants/common': { SceneType: { User: 'user', Group: 'group' } },
     '@/stores/user/user': { useUserStore: () => ({ authInfo }) },
-    '@/stores/chat/chatDetached': { useChatDetachedStore: () => ({ isDetached: () => false }) },
+    '@/stores/chat/chatDetached': { useChatDetachedStore: () => ({ isDetached: () => false, attach() {} }) },
     '@/stores/message/messageDb': { useMessageDbStore: () => db },
     '@/utils/file/nativeFileDrop': { initOsFileDropListener: async () => {} },
     '@/composables/useVoiceRecorder': { useVoiceRecorder: () => voice, buildVoiceFileName: () => 'voice.webm' },
@@ -83,9 +89,10 @@ function setup(t) {
       defineProps: () => props,
       defineEmits: () => () => {},
       defineExpose: () => {},
-      onMounted() {},
-      onBeforeUnmount() {},
-      onActivated() {},
+      onMounted(fn) { lifecycle.mount = fn },
+      onBeforeUnmount(fn) { lifecycle.unmount = fn },
+      onActivated(fn) { lifecycle.activate = fn },
+      onDeactivated(fn) { lifecycle.deactivate = fn },
       window: { $message: { error() {} } }
     }
     const passive = new Proxy({}, { get: (_, key) => (key.startsWith('use') ? () => ({}) : undefined) })
@@ -107,9 +114,16 @@ function setup(t) {
     modules['@/' + path] = load(path + '.ts')
   }
   const store = modules['@/stores/chat/chat'].useChatStore()
+  const contacts = (modules['@/stores/user/contacts'] = load('stores/user/contacts.ts')).useContactsStore()
+  modules['@/constants/apply'] = load('constants/apply.ts')
+  modules['@/constants/userBadge'] = load('constants/userBadge.ts')
   store.chatList = [chat('A'), chat('B', 3)]
   return {
     ...api,
+    modules,
+    lifecycle,
+    contacts,
+    badges,
     events,
     store,
     db,
@@ -124,6 +138,136 @@ function setup(t) {
     names: modules['@/stores/user/name'].useNameStore()
   }
 }
+
+test('deleting the last chat on mobile accepts a legacy null list, then a new message restores it', async (t) => {
+  const { store, chatApi, desktop, db } = setup(t)
+  desktop.closeChatSessionWindow = async () => {}
+  store.chatList = [chat('B')]
+  store.selectedChatId = 'B'
+  chatApi.list = async () => failed
+  assert.equal(await store.loadList(), false)
+  assert.equal(store.chatList.length, 1)
+  chatApi.list = async () => ok(null)
+  await store.reconcileUnread('B', 'B')
+  assert.equal(store.chatList.length, 0)
+  assert.equal(store.selectedChatId, '')
+  const refreshed = Promise.withResolvers()
+  db.syncMessagesFromCloud = async () => {}
+  chatApi.list = async () => {
+    refreshed.resolve()
+    return ok([{ ...chat('B', 1), id: 'new', lastMsgContent: msg('123') }])
+  }
+  store.onReceiveMessage(msg('123'))
+  await refreshed.promise
+  await flush()
+  assert.equal(store.chatList[0].id, 'new')
+  assert.equal(store.chatList[0].unreadNum, 1)
+})
+
+test('remote deletion closes only sessions confirmed missing by the latest server list', async (t) => {
+  const { store, chatApi, desktop } = setup(t)
+  const closed = []
+  desktop.closeChatSessionWindow = async (id) => closed.push(id)
+  store.selectedChatId = 'B'
+  chatApi.list = async () => ok([chat('A')])
+  const first = store.reconcileUnread('A', 'A')
+  await store.reconcileUnread('B', 'B')
+  await first
+  assert.deepEqual(closed, ['B'])
+  assert.equal(store.selectedChatId, '')
+  assert.equal(store.chatList[0].id, 'A')
+})
+
+test('request cards distinguish outgoing, group approvals and repeat taps', async (t) => {
+  const { load, applyApi, contactsApi } = setup(t)
+  const card = (item) =>
+    load('components/Contacts/detail/ContactsApplyCard.vue', { item }, 'peerId, outgoing, decide')
+  const group = card({ id: 'g', type: 'group', userId: 'b', peerId: 'room', status: 'wait' })
+  assert.equal(group.peerId.value, 'b')
+  const sent = card({ id: 'f', type: 'friend', userId: 'me', peerId: 'b', status: 'wait' })
+  assert.equal(sent.outgoing.value, true)
+  assert.equal(sent.peerId.value, 'b')
+  const jobs = []
+  contactsApi.groupList = async () => ok([])
+  for (const key of ['agreeGroup', 'agreeFriend', 'cancel', 'reject']) {
+    applyApi[key] = async ({ applyId }) => {
+      jobs.push([key, applyId])
+      return ok()
+    }
+  }
+  await Promise.all([group.decide('agree'), group.decide('reject')])
+  await group.decide('reject')
+  await sent.decide('agree')
+  await sent.decide('cancel')
+  assert.deepEqual(jobs, [['agreeGroup', 'g'], ['cancel', 'f']])
+})
+
+test('group notices and approvals share a badge only after both calls succeed while active', async (t) => {
+  const { load, lifecycle, contacts, badges, modules, applyApi, noticeApi } = setup(t)
+  modules['@/composables/useContactInbox'] = load('composables/useContactInbox.ts')
+  let attempts = 0
+  let checks = 0
+  badges.refreshContactsBadges = async () => checks++
+  noticeApi.listGroup = async () => ok([{ id: '1', extra: {}, createdAt: '2026-10-01' }])
+  applyApi.groupList = async () => ++attempts === 1 ? failed : ok([{ id: '1', createdAt: '2026-10-02' }])
+  const page = load('components/Contacts/detail/ContactsGroupNotice.vue', {}, 'list')
+  lifecycle.mount()
+  await flush()
+  assert.equal(page.list.value.length, 1)
+  assert.deepEqual(badges.cleared, [])
+  assert.equal(checks, 1)
+  contacts.groupNoticeRevision++
+  await flush()
+  assert.equal(page.list.value.length, 2)
+  assert.ok(page.list.value[1].extra)
+  assert.deepEqual(badges.cleared, ['group-notion'])
+  lifecycle.deactivate()
+  contacts.groupNoticeRevision++
+  await flush()
+  assert.equal(attempts, 2)
+})
+
+test('badge snapshots cannot undo a read or leak into a subsequent login', async (t) => {
+  const { load, authInfo, userBadgeApi } = setup(t)
+  const badges = load('stores/app/homeNavBadge.ts').useHomeNavBadgeStore()
+  const snapshot = ok([{ badgeCode: 'group-notion', unreadCount: 2 }, { badgeCode: 'new-friend', unreadCount: 1 }])
+  userBadgeApi.list = async () => snapshot
+  const pending = badges.refreshContactsBadges()
+  badges.clearContactsBadge('group-notion')
+  await pending
+  assert.equal(badges.counts.contacts, 1)
+  const stale = badges.refreshContactsBadges()
+  authInfo.token = 'new'
+  await stale
+  assert.equal(badges.counts.contacts, 1)
+  await badges.refreshContactsBadges()
+  assert.equal(badges.counts.contacts, 3)
+})
+
+test('only active contact inbox consumes updates, and a late HTTP response cannot resurrect a waiting request', async (t) => {
+  const { load, lifecycle, contacts, badges, modules, applyApi } = setup(t)
+  modules['@/composables/useContactInbox'] = load('composables/useContactInbox.ts')
+  const slow = Promise.withResolvers()
+  let count = 0
+  applyApi.friendList = async () => ++count === 1 ? slow.promise : ok([{ id: 'f', status: 'cancel' }])
+  const page = load('components/Contacts/detail/ContactsNewFriend.vue', {}, 'list')
+  lifecycle.mount()
+  lifecycle.activate()
+  assert.equal(count, 1)
+  contacts.friendRequestRevision++
+  await flush()
+  slow.resolve(ok([{ id: 'f', status: 'wait' }]))
+  await flush()
+  assert.equal(page.list.value[0]?.status, 'cancel')
+  assert.deepEqual(badges.cleared, ['new-friend'])
+  lifecycle.deactivate()
+  contacts.friendRequestRevision++
+  await flush()
+  assert.equal(count, 2)
+  lifecycle.activate()
+  await flush()
+  assert.equal(count, 3)
+})
 
 const own = (id, extra = {}) => ({
   ...msg(id),

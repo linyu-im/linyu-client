@@ -7,33 +7,36 @@
       </div>
       <n-scrollbar v-else class="contacts-detail__scroll" trigger="none" :theme-overrides="{ width: '6px' }">
         <div class="contacts-detail__cards">
-          <div v-for="item in list" :key="item.id" class="contacts-apply-card">
-            <template v-if="isLeaveNotice(item)">
-              <Avatar class="size-48px shrink-0 rounded-full" :id="item.extra.leaveUserId" />
-              <div class="min-w-0 flex-1">
-                <div class="contacts-apply-card__head">
-                  <Name
-                    class="contacts-apply-card__name contacts-apply-card__name--link"
-                    :id="item.extra.leaveUserId" />
-                  <span class="contacts-apply-card__time">{{ formatTime(item.createdAt) }}</span>
+          <template v-for="item in list" :key="('extra' in item ? 'notice-' : 'apply-') + item.id">
+            <ContactsApplyCard v-if="!('extra' in item)" :item="item" @refresh="refresh" />
+            <div v-else class="contacts-apply-card">
+              <template v-if="isLeaveNotice(item)">
+                <Avatar class="size-48px shrink-0 rounded-full" :id="item.extra.leaveUserId" />
+                <div class="min-w-0 flex-1">
+                  <div class="contacts-apply-card__head">
+                    <Name
+                      class="contacts-apply-card__name contacts-apply-card__name--link"
+                      :id="item.extra.leaveUserId" />
+                    <span class="contacts-apply-card__time">{{ formatTime(item.createdAt) }}</span>
+                  </div>
+                  <div class="contacts-apply-card__msg contacts-apply-card__msg--inline">
+                    <span>{{ t('contacts.views.groupNotice.action.leave') }}</span>
+                    <Name class="contacts-apply-card__name--link" type="group" :id="item.extra.groupId" />
+                  </div>
                 </div>
-                <div class="contacts-apply-card__msg contacts-apply-card__msg--inline">
-                  <span>{{ t('contacts.views.groupNotice.action.leave') }}</span>
-                  <Name class="contacts-apply-card__name--link" type="group" :id="item.extra.groupId" />
+              </template>
+              <template v-else>
+                <Avatar class="size-48px shrink-0 rounded-8px" type="group" :id="item.extra.groupId" />
+                <div class="min-w-0 flex-1">
+                  <div class="contacts-apply-card__head">
+                    <Name class="contacts-apply-card__name" type="group" :id="item.extra.groupId" />
+                    <span class="contacts-apply-card__time">{{ formatTime(item.createdAt) }}</span>
+                  </div>
+                  <div class="contacts-apply-card__msg">{{ getNoticeMessage(item) }}</div>
                 </div>
-              </div>
-            </template>
-            <template v-else>
-              <Avatar class="size-48px shrink-0 rounded-8px" type="group" :id="item.extra.groupId" />
-              <div class="min-w-0 flex-1">
-                <div class="contacts-apply-card__head">
-                  <Name class="contacts-apply-card__name" type="group" :id="item.extra.groupId" />
-                  <span class="contacts-apply-card__time">{{ formatTime(item.createdAt) }}</span>
-                </div>
-                <div class="contacts-apply-card__msg">{{ getNoticeMessage(item) }}</div>
-              </div>
-            </template>
-          </div>
+              </template>
+            </div>
+          </template>
         </div>
       </n-scrollbar>
     </n-spin>
@@ -41,17 +44,26 @@
 </template>
 
 <script setup lang="ts">
-import { noticeApi } from '@/api'
+import { applyApi, noticeApi } from '@/api'
+import { useContactInbox } from '@/composables/useContactInbox'
+import { UserBadgeCode } from '@/constants/userBadge'
+import { useContactsStore } from '@/stores/user/contacts'
+import ContactsApplyCard from './ContactsApplyCard.vue'
 import Name from '@/components/Name.vue'
 import { GroupNoticeExtraStatus } from '@/constants/notice'
 import type { Notice } from '@/types/api/notice'
+import type { Apply } from '@/types/api/apply'
 import { formatTime } from '@/utils/common/time'
 import { useI18n } from 'vue-i18n'
 
 const { t } = useI18n()
 
-const loading = ref(false)
-const list = ref<Notice[]>([])
+const contacts = useContactsStore()
+const { loading, list, refresh } = useContactInbox<Notice | Apply>(
+  () => contacts.groupNoticeRevision,
+  [noticeApi.listGroup, applyApi.groupList],
+  UserBadgeCode.GroupNotion
+)
 
 const isLeaveNotice = (item: Notice) => item.extra.status === GroupNoticeExtraStatus.Leave
 
@@ -65,34 +77,6 @@ const getNoticeMessage = (item: Notice) => {
       return t('contacts.views.groupNotice.message.unknown')
   }
 }
-
-const fetchList = () => {
-  if (loading.value) return
-  loading.value = true
-  noticeApi
-    .listGroup()
-    .then((res) => {
-      if (res.code === 0 && res.data) {
-        list.value = [...res.data].sort(
-          (a, b) =>
-            new Date(b.createdAt.replace(/-/g, '/')).getTime() - new Date(a.createdAt.replace(/-/g, '/')).getTime()
-        )
-      } else {
-        window.$message.error(res.msg)
-      }
-    })
-    .finally(() => {
-      loading.value = false
-    })
-}
-
-onMounted(() => {
-  fetchList()
-})
-
-onActivated(() => {
-  fetchList()
-})
 </script>
 
 <style scoped lang="scss">

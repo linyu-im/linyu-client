@@ -21,7 +21,9 @@ let activeReport = Promise.resolve()
 let activeReportId = 0
 const pendingFlags = new Map<string, { confirmed?: boolean; tail: Promise<void> }>()
 const pendingReads = new Map<string, { count: number }[]>()
-let unreadRefresh: { userId: string; token: string; sessions: Set<string>; dirty: boolean } | undefined
+let unreadRefresh:
+  | { userId: string; token: string; sessions: Set<string>; deleted: Set<string>; dirty: boolean }
+  | undefined
 let nextUnreadRefresh = 0
 const UNREAD_REFRESH_INTERVAL = 1200
 const READ_INTERVAL = 400
@@ -306,7 +308,9 @@ export const useChatStore = defineStore('chat', {
       return chatApi.list(recovery ? 8000 : undefined).then(async (res) => {
         const auth = useUserStore().authInfo
         if (auth.userId !== userId || auth.token !== token || (recovery && !recovery.current())) return false
-        if (res.code !== 0 || !res.data) {
+        // 旧网关在最后一个会话被删除后返回 data: null，不能保留旧列表。
+        const chats = res.data === null ? [] : res.data
+        if (res.code !== 0 || !Array.isArray(chats)) {
           // 握手前的快照可能早于连接登记。列表不可用时无法比对最新 ID，
           // 等各自的预读落库后按游标再核对一次，不阻塞列表重试。
           if (recovery?.started) {
@@ -324,7 +328,7 @@ export const useChatStore = defineStore('chat', {
         }
         const heads = new Map<string, string>()
         if (fullSync) {
-          for (const row of res.data) {
+          for (const row of chats) {
             if (row.lastMsgContent) heads.set(row.sessionId, serverId(row.lastMsgContent))
           }
         }
@@ -332,7 +336,7 @@ export const useChatStore = defineStore('chat', {
           appliedRequest = request
           const current = new Map(this.chatList.map((item) => [item.id, item]))
           const rows: Chat[] = []
-          for (const item of res.data) {
+          for (const item of chats) {
             const previous = before.get(item.id)
             const local = current.get(item.id)
             if (previous && !local) continue // 查询期间已删除
@@ -391,16 +395,18 @@ export const useChatStore = defineStore('chat', {
       return this.loadList()
     },
 
-    async reconcileUnread(sessionId: string) {
+    async reconcileUnread(sessionId: string, deletedChatId?: string) {
       const { userId, token } = useUserStore().authInfo
       if (unreadRefresh && unreadRefresh.userId === userId && unreadRefresh.token === token) {
         unreadRefresh.sessions.add(sessionId)
+        if (deletedChatId) unreadRefresh.deleted.add(deletedChatId)
         unreadRefresh.dirty = true
         return
       }
 
       // 同一批乱序消息只查一次。首次在途快照可以立即补查一次，持续来消息时限制频率，末尾仍核对。
-      const batch = { userId, token, sessions: new Set([sessionId]), dirty: true }
+      const batch = { userId, token, sessions: new Set([sessionId]), deleted: new Set<string>(), dirty: true }
+      if (deletedChatId) batch.deleted.add(deletedChatId)
       unreadRefresh = batch
       try {
         await Promise.resolve()
@@ -412,7 +418,15 @@ export const useChatStore = defineStore('chat', {
           if (auth.userId !== userId || auth.token !== token || unreadRefresh !== batch) return
           batch.dirty = false
           nextUnreadRefresh = Date.now() + UNREAD_REFRESH_INTERVAL
-          await this.loadList()
+          const refreshed = await this.loadList()
+          // 同一会话可能已被新消息恢复，不能仅凭迟到的删除通知关闭窗口。
+          if (refreshed && !batch.dirty && unreadRefresh === batch && batch.deleted.size) {
+            const current = useUserStore().authInfo
+            if (current.userId !== userId || current.token !== token) return
+            for (const id of batch.deleted) {
+              if (!this.chatList.some((item) => item.id === id)) this.removeChatLocal(id)
+            }
+          }
           if (batch.dirty && immediateFollowUp) nextUnreadRefresh = 0
           immediateFollowUp = false
         }
